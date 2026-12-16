@@ -1,0 +1,2495 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>To Do集中時計</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Kiwi+Maru:wght@400;500&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap">
+<link href="https://fonts.googleapis.com/css2?family=Kiwi+Maru:wght@400;500&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<noscript><link href="https://fonts.googleapis.com/css2?family=Kiwi+Maru:wght@400;500&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet"></noscript>
+<script>
+  // ▼▼▼ ここを、実際にデプロイしたtsuri-serverのURLに差し替えてください ▼▼▼
+  window.TSURI_API = "https://tsuri-server.onrender.com";
+  // Stripeの「公開可能キー」はここには置かない。サーバーの /api/config から
+  // 起動時に取得する(下の getStripe() 参照)。こうしておくと、テスト/本番の
+  // 切り替えはRender側の環境変数を変えるだけで済み、アプリの再ビルド・
+  // App Storeへの再提出が要らなくなる。
+  // ▲▲▲ ここまで ▲▲▲
+</script>
+<style>
+  :root{
+    --kami:#F1EFF7;      /* 紙 */
+    --shiro:#FFFFFF;
+    --sumi:#2A2438;      /* 墨(すみれ寄り) */
+    --usu:#7C7391;
+    --kasumi:#E2DDEE;
+    --hari:#6C5CE7;      /* 針 */
+    --yoru:#DAD4EC;      /* 夜の帯 */
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{
+    margin:0;padding:env(safe-area-inset-top) 18px calc(40px + env(safe-area-inset-bottom));
+    background:var(--kami);color:var(--sumi);
+    font-family:"Zen Kaku Gothic New",system-ui,sans-serif;
+    min-height:100dvh;display:flex;flex-direction:column;align-items:center;
+  }
+  .wrap{width:100%;max-width:440px}
+
+  header{text-align:center;padding:26px 0 6px}
+  header h1{
+    margin:0;font-family:"Kiwi Maru",serif;font-weight:500;
+    font-size:19px;letter-spacing:.14em
+  }
+  header p{margin:6px 0 0;font-size:11.5px;color:var(--usu);letter-spacing:.06em}
+
+  .dialbox{position:relative;width:100%;aspect-ratio:1;margin-top:6px}
+  svg.dial{width:100%;height:100%;display:block;overflow:visible;touch-action:none}
+  .ring{cursor:grab}
+  .dialbox.turning .ring{cursor:grabbing}
+  .turnHint{margin:9px 0 0;text-align:center;font-size:11px;color:var(--usu);letter-spacing:.04em}
+  .turnHint b{color:var(--hari);font-weight:700;font-variant-numeric:tabular-nums}
+  .seg{cursor:pointer;transition:opacity .15s}
+  .seg:hover{opacity:.82}
+  .segLabel{font-family:"Kiwi Maru",serif;fill:#3A3350;pointer-events:none;letter-spacing:.02em}
+  .hourTxt{font-size:9.5px;fill:var(--usu);font-weight:500}
+  .hourTxt.major{font-size:12px;fill:var(--sumi);font-weight:700}
+
+  .center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none;text-align:center}
+  .center .now{font-size:10.5px;color:var(--usu);letter-spacing:.2em}
+  .center .act{font-family:"Kiwi Maru",serif;font-size:clamp(19px,6.4vw,25px);margin:3px 0 2px;max-width:44%;line-height:1.3}
+  .center .clk{font-size:12.5px;color:var(--usu);font-variant-numeric:tabular-nums;letter-spacing:.06em}
+  .center .left{margin-top:7px;font-size:10.5px;color:var(--hari);background:rgba(108,92,231,.09);padding:4px 10px;border-radius:99px}
+
+  section{margin-top:26px}
+  h2{margin:0 0 3px;font-family:"Kiwi Maru",serif;font-size:14px;font-weight:500;letter-spacing:.08em}
+  .sub{margin:0 0 12px;font-size:11px;color:var(--usu)}
+
+  .item{display:flex;align-items:center;gap:11px;background:var(--shiro);border-radius:15px;padding:11px 13px;margin-bottom:8px;box-shadow:0 1px 3px rgba(42,36,56,.05)}
+  .item.on{outline:2px solid var(--hari);outline-offset:-2px}
+  .dot{width:13px;height:13px;border-radius:4px;flex-shrink:0}
+  .item .nm{flex:1;font-size:13.5px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .item .tm{font-size:11.5px;color:var(--usu);font-variant-numeric:tabular-nums;white-space:nowrap}
+  .item .dur{font-size:10.5px;color:var(--usu);white-space:nowrap;min-width:44px;text-align:right}
+  .x{border:none;background:none;color:var(--usu);font-size:17px;cursor:pointer;padding:2px 4px;line-height:1}
+
+  .form{background:var(--shiro);border-radius:17px;padding:14px;box-shadow:0 1px 3px rgba(42,36,56,.05)}
+  .row{display:flex;gap:8px;align-items:center;margin-bottom:9px}
+  .row:last-child{margin-bottom:0}
+  input[type=text],input[type=time],input[type=date]{
+    font-family:inherit;font-size:16px;padding:10px 12px;border-radius:11px;
+    border:1px solid var(--kasumi);background:#FBFAFE;color:var(--sumi);
+    outline:none;min-width:0;flex:1
+  }
+  input:focus{border-color:var(--hari)}
+  .tilde{color:var(--usu);font-size:12px;flex-shrink:0}
+  .swatches{display:flex;gap:6px;flex-wrap:wrap;flex:1}
+  .sw{width:26px;height:26px;border-radius:8px;border:2px solid transparent;cursor:pointer;padding:0}
+  .sw[aria-pressed="true"]{border-color:var(--sumi)}
+  .add{width:100%;font-family:"Kiwi Maru",serif;font-size:14px;padding:13px;border-radius:13px;border:none;background:var(--hari);color:#fff;cursor:pointer}
+  .add:disabled{opacity:.4;cursor:not-allowed}
+  .warn{margin:9px 0 0;font-size:11px;line-height:1.6;color:#C2410C;min-height:14px}
+
+  .tools{display:flex;gap:8px;margin-top:12px}
+  .toolNote{margin:8px 0 0;text-align:center;font-size:11.5px;color:var(--hari);min-height:15px;opacity:0;transition:opacity .2s}
+  .toolNote.show{opacity:1}
+  .flashList{animation:flashList .6s ease}
+  @keyframes flashList{0%{background:rgba(108,92,231,.14)}100%{background:transparent}}
+  .tool{flex:1;font-size:12px;padding:11px;border-radius:12px;cursor:pointer;background:transparent;border:1px solid var(--kasumi);color:var(--usu);font-family:inherit;transition:transform .1s, background .15s;touch-action:manipulation}
+  .tool:disabled{opacity:.4;cursor:not-allowed}
+  .tool:active{transform:scale(.96);background:#F3F1FE}
+
+  .viewBar{display:flex;gap:6px;margin:14px 0 12px}
+  .vbtn{flex:1;font-family:"Kiwi Maru",serif;font-size:13px;padding:10px;border-radius:12px;border:1px solid var(--kasumi);background:var(--shiro);color:var(--usu);cursor:pointer}
+  .vbtn[aria-pressed="true"]{background:var(--hari);color:#fff;border-color:var(--hari)}
+  .tool.kbtn[aria-pressed="true"]{background:var(--hari);color:#fff;border-color:var(--hari)}
+  .kindRow{flex-wrap:wrap}
+  .kindRow .kbtn{flex:1 1 30%;min-width:76px}
+  .wdaysPick{display:flex;gap:6px;flex-wrap:wrap}
+  .wday{width:34px;height:34px;border-radius:10px;border:1px solid var(--kasumi);background:var(--shiro);color:var(--usu);font-size:12px;cursor:pointer;font-family:inherit}
+  .wday[aria-pressed="true"]{background:var(--hari);color:#fff;border-color:var(--hari)}
+  .someday{margin:18px 0 8px;font-family:"Kiwi Maru",serif;font-size:12.5px;font-weight:500;color:var(--usu);letter-spacing:.08em}
+  .todo{display:flex;align-items:center;gap:10px;background:var(--shiro);border-radius:14px;padding:11px 13px;margin-bottom:7px;box-shadow:0 1px 3px rgba(42,36,56,.05)}
+  .todo.done{opacity:.45}
+  .todo.done .tt{text-decoration:line-through}
+  .chk{width:21px;height:21px;border-radius:7px;border:1.6px solid var(--kasumi);background:var(--shiro);cursor:pointer;flex-shrink:0;padding:0;color:#fff;font-size:12px;line-height:1}
+  .todo.done .chk{background:var(--hari);border-color:var(--hari)}
+  .todo .tt{flex:1;font-size:13.5px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .todo .td{font-size:11px;color:var(--usu);white-space:nowrap}
+  .todo .td.soon{color:#C2410C}
+  .todoEmpty{font-size:11.5px;color:var(--usu);padding:4px 2px;margin:0}
+  .todoAdd{font-size:12px;color:var(--hari);text-align:center;padding:10px;border:1.5px dashed var(--kasumi);border-radius:12px;cursor:pointer;margin-top:2px}
+  .todoAdd:active{background:#F3F1FE}
+
+  .calTools{display:flex;gap:8px;margin-bottom:10px}
+  .calScroll{max-height:60vh;overflow-y:auto;background:var(--shiro);border-radius:16px;padding:4px 12px 12px;box-shadow:0 1px 3px rgba(42,36,56,.05);-webkit-overflow-scrolling:touch}
+  .mon{margin-top:14px}
+  .mon:first-child{margin-top:6px}
+  .monTtl{display:flex;align-items:center;gap:8px;font-family:"Kiwi Maru",serif;font-size:13px;margin:0 0 6px;position:sticky;top:0;background:var(--shiro);padding:8px 0 6px;z-index:1;border-bottom:2px solid var(--hari)}
+  .monTtl .tag{background:var(--hari);color:#fff;font-size:11px;padding:2px 9px;border-radius:99px;flex-shrink:0}
+  .monTtl.thisMon .tag{background:#E0A020}
+  .calTbl{width:100%;border-collapse:collapse;font-size:12.5px}
+  .calTbl tr td{padding:7px 4px;border-bottom:1px solid var(--kasumi);vertical-align:top}
+  .calTbl tr:last-child td{border-bottom:none}
+  .calTbl tr{cursor:pointer}
+  .calTbl td.cd{width:78px;flex-shrink:0;color:var(--usu);font-variant-numeric:tabular-nums;white-space:nowrap;padding-right:10px}
+  .calTbl tr.today td.cd{color:var(--hari);font-weight:700}
+  .calTbl tr.today{background:#F6F4FF}
+  .calTbl tr.focus{background:#FFF6E4}
+  .calTbl td.ce{color:var(--sumi)}
+  .calTbl td.ce .it{display:block;line-height:1.6}
+  .calTbl td.ce .it.done{color:var(--usu);text-decoration:line-through}
+  .calTbl td.ce .it.late{color:#C2410C}
+  .calTbl td.ce .none{color:var(--usu);font-size:11.5px}
+  .calMonEmpty{font-size:11.5px;color:var(--usu);padding:6px 2px 14px}
+
+  #fishSec{margin-top:30px}
+  .pond{position:relative;border-radius:20px;overflow:hidden;background:linear-gradient(180deg,#1E3A5F 0%,#0F2440 100%);min-height:154px;display:flex;align-items:center;justify-content:center}
+  .pond .water{position:absolute;inset:0;background:radial-gradient(60% 40% at 30% 20%, rgba(125,211,252,.16), transparent 70%),radial-gradient(50% 35% at 75% 70%, rgba(165,180,252,.14), transparent 70%)}
+  .pond.casting .water{animation:ripple 5s ease-in-out infinite}
+  @keyframes ripple{0%,100%{transform:scale(1)}50%{transform:scale(1.06)}}
+  .pondIn{position:relative;text-align:center;padding:22px 16px;width:100%;z-index:2}
+  .pondState{font-size:11px;color:#9FC6E8;letter-spacing:.16em}
+  .pondBig{font-family:"Kiwi Maru",serif;color:#fff;margin:6px 0 3px;font-size:clamp(22px,7vw,28px);line-height:1.25;word-break:break-word}
+  .pondSub{font-size:12px;color:#9FC6E8;font-variant-numeric:tabular-nums}
+  .pond.hooked .pondBig{animation:pop .5s cubic-bezier(.34,1.56,.64,1) both}
+  @keyframes pop{from{transform:scale(.7);opacity:0}to{transform:none;opacity:1}}
+  .pond.snapped{background:linear-gradient(180deg,#3A2333 0%,#1F1220 100%)}
+  .pond.snapped .pondBig{color:#F4A6B8}
+
+  .wormPick{display:flex;gap:7px;overflow-x:auto;padding:12px 2px 4px;-webkit-overflow-scrolling:touch}
+  .worm{flex-shrink:0;min-width:78px;padding:9px 10px;border-radius:13px;cursor:pointer;background:var(--shiro);border:1px solid var(--kasumi);text-align:center;font-family:inherit}
+  .worm[aria-pressed="true"]{border-color:var(--hari);background:#F3F1FE}
+  .worm .wimg{width:36px;height:36px;display:block;margin:0 auto 3px}
+  .worm .wn{font-family:"Kiwi Maru",serif;font-size:12px;display:block}
+  .worm .wy{font-size:10.5px;color:var(--usu);display:block;margin-top:2px;font-variant-numeric:tabular-nums}
+  .worm .wh{font-size:9.5px;color:var(--hari);display:block;margin-top:1px}
+  .worm .wbag{display:inline-block;margin-top:3px;font-size:9.5px;padding:1px 6px;border-radius:99px;background:#DCF2EF;color:#0F766E}
+
+  .fishBtns{margin-top:10px}
+  .cast,.pull{width:100%;font-family:"Kiwi Maru",serif;font-size:14.5px;padding:14px;border-radius:14px;border:none;cursor:pointer}
+  .cast{background:#1E3A5F;color:#fff}
+  .pull{background:transparent;color:var(--hari);border:1.5px solid var(--hari)}
+  .sell{width:100%;margin-top:8px;font-family:"Kiwi Maru",serif;font-size:13px;padding:12px;border-radius:13px;cursor:pointer;background:transparent;color:#0F766E;border:1.5px solid #5EAAA3}
+  .cast:disabled{opacity:.4;cursor:not-allowed}
+  .fishNote{margin:9px 0 0;font-size:11px;color:var(--usu);text-align:center;line-height:1.7;min-height:15px}
+  .payModal{position:fixed;inset:0;background:rgba(42,36,56,.55);display:flex;align-items:center;justify-content:center;padding:20px;z-index:20}
+  .payCard{background:var(--shiro);border-radius:18px;padding:20px;width:100%;max-width:380px}
+  .payCard h3{margin:0 0 8px;font-family:"Kiwi Maru",serif;font-size:15px}
+  #cardElement{padding:11px 12px;border-radius:11px;border:1px solid var(--kasumi);background:#FBFAFE;margin:10px 0}
+
+  .creel{margin-top:16px;background:var(--shiro);border-radius:16px;padding:13px}
+  .creelHead{display:flex;justify-content:space-between;font-size:11.5px;color:var(--usu);margin-bottom:9px}
+  .creelGrid{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;-webkit-overflow-scrolling:touch;scrollbar-width:thin}
+  .fishTag{font-size:11px;padding:6px 9px;border-radius:11px;background:#F3F1FE;color:#3A3350;border:1px solid var(--kasumi);flex-shrink:0;white-space:nowrap;display:inline-flex;align-items:center;gap:5px}
+  .fishTag svg{width:26px;height:15px;flex-shrink:0}
+  .fishTag .fn{font-family:"Kiwi Maru",serif}
+  .fishTag .mul{font-weight:700;color:var(--hari);margin-left:2px;font-variant-numeric:tabular-nums}
+  .fishTag .r{font-size:9px;color:var(--usu);margin-left:3px}
+  .fishTag.r5{background:#FFF4E0;border-color:#F0D9A8}
+  .fishTag.r6{background:#FFE9F0;border-color:#F5BFD2;font-weight:700}
+  .creelEmpty{font-size:11.5px;color:var(--usu)}
+
+  .rarityCard{margin-top:10px;background:var(--shiro);border-radius:16px;padding:4px 13px;box-shadow:0 1px 3px rgba(42,36,56,.05)}
+  .rarityToggle{width:100%;display:flex;align-items:center;justify-content:space-between;background:none;border:none;padding:11px 0;font-family:"Kiwi Maru",serif;font-size:12.5px;color:var(--sumi);cursor:pointer}
+  .rc-arrow{color:var(--usu);font-size:11px;transition:transform .2s}
+  .rarityToggle[aria-expanded="true"] .rc-arrow{transform:rotate(180deg)}
+  .rarityBody{padding:2px 0 12px}
+  .rarityItem{display:flex;align-items:center;gap:8px;padding:5px 0}
+  .rdot{width:11px;height:11px;border-radius:4px;flex-shrink:0}
+  .rarityItem .rn{font-family:"Kiwi Maru",serif;font-size:12px;flex-shrink:0;min-width:52px}
+  .rarityItem .rd{font-size:11px;color:var(--usu)}
+  .rarityNote{margin:8px 0 0;font-size:10.5px;color:var(--usu);line-height:1.6}
+
+  .pond .scene{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+  .line{stroke:rgba(255,255,255,.5);stroke-width:1;fill:none}
+
+  /* 掛かった瞬間、魚の重みで竿先が食い込み → 合わせて一気に持ち上げる。一度きりの動き。 */
+      /* 口元に付いた仕掛け(リーダー)。魚のゆれに合わせて、いっしょに揺れる。 */
+  .fightFish{animation:thrash .5s ease-in-out infinite alternate}
+  @keyframes thrash{from{transform:rotate(-18deg)}to{transform:rotate(16deg)}}
+
+  .pond.casting .ripple ellipse{transform-origin:226px 118px;animation:ring 3.3s ease-out infinite}
+  @keyframes ring{0%{transform:scale(.35);opacity:0}18%{opacity:.9}100%{transform:scale(1.9);opacity:0}}
+  .bub{fill:rgba(159,198,232,.5)}
+  .pond.casting .bub{animation:rise 4s linear infinite}
+  .pond.casting .bub:nth-of-type(2){animation-delay:1.3s}
+  .pond.casting .bub:nth-of-type(3){animation-delay:2.6s}
+  @keyframes rise{0%{transform:translateY(0);opacity:0}15%{opacity:.7}85%{opacity:.5}100%{transform:translateY(-58px);opacity:0}}
+  .drip{animation:drip .9s ease-in .25s both}
+  @keyframes drip{0%{transform:translate(0,0);opacity:.85}100%{transform:translate(0,34px);opacity:0}}
+  .splash{fill:none;stroke:rgba(255,255,255,.75);stroke-width:2;animation:spread .7s ease-out both}
+  @keyframes spread{from{opacity:.9;transform:scale(.3)}to{opacity:0;transform:scale(1.5)}}
+
+  .tabbar{position:static;z-index:6;display:flex;gap:6px;background:var(--kami);padding:12px 0 10px;margin-top:2px}
+  .tab{flex:1;font-family:"Kiwi Maru",serif;font-size:13px;padding:11px 4px;border-radius:12px;border:1px solid var(--kasumi);background:var(--shiro);color:var(--usu);cursor:pointer}
+  .tab[aria-pressed="true"]{background:var(--hari);color:#fff;border-color:var(--hari)}
+  .page{display:none}
+  .page.active{display:block}
+
+  .mysetRow{background:var(--shiro);border-radius:14px;padding:11px 13px;margin-bottom:8px;box-shadow:0 1px 3px rgba(42,36,56,.05)}
+  .mysetTop{display:flex;align-items:center;gap:10px}
+  .mysetTop .nm{flex:1;font-size:13.5px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .mysetDate{font-size:11px;color:var(--hari);margin-top:3px}
+  .mysetDate.none{color:var(--usu)}
+  .mysetBtns{display:flex;gap:6px;flex-shrink:0}
+  .mbtn{font-size:11px;padding:6px 10px;border-radius:9px;border:1px solid var(--kasumi);background:transparent;color:var(--usu);cursor:pointer;font-family:inherit}
+  .mbtn.use{color:var(--hari);border-color:var(--hari)}
+  .setCount{font-size:10.5px;color:var(--usu);margin:2px 0 10px}
+
+  footer{margin-top:30px;text-align:center;font-size:10.5px;color:#A69FB8;line-height:1.9}
+  @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+  /* iPad などの大きい画面向け:
+     .wrap は max-width:440px のまま中央寄せだと、iPadの広い画面では
+     440pxのカードがぽつんと浮いて、左右が間延びして見える(=「引き伸ばされた」ように感じる原因)。
+     ここでは zoom で .wrap 全体(文字・ボタン・ダイヤル・余白)を一様に拡大することで、
+     縦横比を保ったまま「大きく、ちゃんと画面に馴染んだ」表示にする。
+     (zoomはSafari/WKWebView=このアプリの実行環境で確実に効く。歪みは発生しない)
+     縦向き・横向きどちらも1カラムのまま(見た目は今までどおり)、大きさだけ変える。
+     横向きは高さが狭い分、下の方は指でスクロールして見る形になる。 */
+  @media (min-width:700px){
+    .wrap{max-width:620px;zoom:1.32}
+  }
+  @media (min-width:1100px){
+    .wrap{max-width:660px;zoom:1.4}
+  }
+  /* 横向き(landscape)は縦の高さが狭いので、上の拡大率のままだと
+     ダイヤル(丸グラフ)自体が画面の高さより大きくなって、下側が切れて見えてしまう。
+     dvh(実際の画面の高さ基準の単位)でダイヤルの大きさに上限をつけることで、
+     ヘッダー分を差し引いても丸ごと1画面に収まるようにする。
+     注意: zoomをかけた祖先の中にあるpx/dvhの数値は、最終的な見た目のサイズが
+     zoom倍率ぶんさらに拡大されてしまう(dvh自体はzoomの影響を受けないが、
+     算出後の値がzoomで再度拡大される)。そのため、狙った実寸になるよう
+     zoom倍率で割った値を指定している。 */
+  @media (min-width:700px) and (max-width:1099.98px) and (orientation:landscape){
+    .dialbox{max-width:min(100%, calc(50dvh / 1.32));margin-left:auto;margin-right:auto}
+  }
+  @media (min-width:1100px) and (orientation:landscape){
+    .dialbox{max-width:min(100%, calc(50dvh / 1.4));margin-left:auto;margin-right:auto}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <h1 data-i18n="title">To Do集中時計</h1>
+    <p data-i18n="subtitle">24時間時計、To Doリスト、お金をかけた集中釣り</p>
+  </header>
+
+  <nav class="tabbar" id="tabbar">
+    <button class="tab" data-page="clock" aria-pressed="true" data-i18n="tabClock">とけい・よてい</button>
+    <button class="tab" data-page="todo" aria-pressed="false" data-i18n="tabTodo">やること</button>
+    <button class="tab" data-page="fish" aria-pressed="false" data-i18n="tabFish">つり</button>
+  </nav>
+
+  <div class="page active" id="page-clock">
+
+    <div class="dialbox">
+      <svg class="dial" id="dial" viewBox="0 0 400 400"></svg>
+      <div class="center">
+        <div class="now" data-i18n="nowLabel">いま</div>
+        <div class="act" id="actNow">—</div>
+        <div class="clk" id="clkNow">--:--</div>
+        <div class="left" id="leftNow" style="display:none"></div>
+      </div>
+    </div>
+
+    <p class="turnHint" id="turnHint" data-i18n="turnHint">円をつまんで回すと、予定ぜんたいをずらせます</p>
+
+    <section id="scheduleSec">
+      <h2 data-i18n="scheduleTitle">よてい</h2>
+      <p class="sub" id="totalTxt"></p>
+      <div id="list"></div>
+    </section>
+
+    <section>
+      <h2 data-i18n="addNew">あたらしく 足す</h2>
+      <p class="sub" data-i18n="addNewClockSub">日をまたぐ時間(23:00〜6:00 など)も入れられます</p>
+      <div class="form">
+        <div class="row">
+          <input type="text" id="fName" maxlength="8" placeholder="なまえ(例: 勉強)" data-i18n-ph="placeholderClockName">
+        </div>
+        <div class="row">
+          <input type="time" id="fFrom" value="09:00">
+          <span class="tilde">〜</span>
+          <input type="time" id="fTo" value="12:00">
+        </div>
+        <div class="row"><div class="swatches" id="swatches"></div></div>
+        <button class="add" id="addBtn" data-i18n="submitAdd">足す</button>
+        <p class="warn" id="warn"></p>
+      </div>
+      <div class="tools">
+        <button class="tool" id="resetBtn" data-i18n="resetSample">見本にもどす</button>
+        <button class="tool" id="clearBtn" data-i18n="clearAll">ぜんぶ消す</button>
+      </div>
+      <p class="toolNote" id="toolNote"></p>
+    </section>
+
+    <section>
+      <h2 data-i18n="mysetTitle">マイセット</h2>
+      <p class="sub" id="setSub" data-i18n="mysetSub">いまの予定を、名前をつけて保存できます（最大30個）</p>
+      <p class="setCount" id="setCount"></p>
+
+      <div id="setList"></div>
+
+      <div class="form" style="margin-top:12px">
+        <div class="row">
+          <input type="text" id="setName" maxlength="10" placeholder="セットの名前(例: 出勤日)" data-i18n-ph="placeholderSetName">
+        </div>
+        <div class="row">
+          <input type="date" id="setDate">
+          <button class="tool" id="setNoDate" style="flex:0 0 auto" data-i18n="noDate">日付なし</button>
+        </div>
+        <p class="sub" style="margin:-3px 0 9px" data-i18n="mysetDateSub">日付を決めると、その日になったら自動で あてはまります</p>
+        <button class="add" id="setSaveBtn" data-i18n="mysetSave">いまの予定を保存</button>
+        <p class="warn" id="setWarn"></p>
+      </div>
+    </section>
+
+    <section id="accountSec">
+      <h2 data-i18n="accountTitle">アカウント</h2>
+      <p class="sub" data-i18n="accountSub">サインインすると、機種変更してもデータを引き継げます</p>
+      <p class="sub" id="accountStatus" data-i18n="accountSignedOut">サインインしていません</p>
+      <button class="add" id="appleSignInBtn" data-i18n="signInApple">Appleでサインイン</button>
+      <button class="tool" id="appleSignOutBtn" style="display:none;margin:8px auto 0;flex:0 0 auto;width:fit-content;min-width:120px" data-i18n="signOut">サインアウト</button>
+      <p class="warn" id="accountWarn"></p>
+
+      <div class="row" style="margin-top:18px">
+        <button class="tool" id="termsLinkBtn" data-i18n="termsLink">利用規約</button>
+        <button class="tool" id="privacyLinkBtn" data-i18n="privacyLink">プライバシーポリシー</button>
+      </div>
+
+      <button class="tool" id="deleteAccountBtn" style="display:none;margin-top:18px;width:100%;color:#C2410C;border-color:#C2410C" data-i18n="deleteAccount">アカウントを削除</button>
+      <p class="sub" id="deleteAccountSub" style="display:none" data-i18n="deleteAccountSub">サインイン中のデータと決済情報をすべて削除します。取り消せません。</p>
+    </section>
+
+
+  </div>
+
+  <div class="page" id="page-todo">
+    <section id="todoSec">
+      <h2 data-i18n="todoTitle">やること</h2>
+      <p class="sub" data-i18n="todoSub">日付・期間・毎週・毎年から えらべます</p>
+
+      <div class="viewBar">
+        <button class="vbtn" id="vList" aria-pressed="true" data-i18n="viewList">リスト</button>
+        <button class="vbtn" id="vCal" aria-pressed="false" data-i18n="viewCal">カレンダー</button>
+      </div>
+
+      <div id="listView">
+        <div id="todoDated"></div>
+        <h3 class="someday" data-i18n="somedayTitle">いつか（日付なし）</h3>
+        <div id="todoSomeday"></div>
+      </div>
+
+      <div id="calView" style="display:none">
+        <div class="calTools">
+          <button class="tool" id="calToday" style="flex:1" data-i18n="calToday">きょうへ</button>
+        </div>
+        <div class="calScroll" id="calScroll"></div>
+      </div>
+
+      <h2 style="margin-top:26px" data-i18n="addNew">あたらしく 足す</h2>
+      <div class="form">
+        <div class="row">
+          <input type="text" id="tName" maxlength="24" placeholder="やること(例: 友人と釣りに行く)" data-i18n-ph="placeholderTodoName">
+        </div>
+        <div class="row kindRow" id="kindRow">
+          <button class="tool kbtn" data-kind="none" aria-pressed="true" data-i18n="noDate">日付なし</button>
+          <button class="tool kbtn" data-kind="date" aria-pressed="false" data-i18n="kindDate">日付</button>
+          <button class="tool kbtn" data-kind="range" aria-pressed="false" data-i18n="kindRange">期間</button>
+          <button class="tool kbtn" data-kind="weekly" aria-pressed="false" data-i18n="kindWeekly">毎週</button>
+          <button class="tool kbtn" data-kind="yearly" aria-pressed="false" data-i18n="kindYearly">毎年</button>
+        </div>
+        <div class="row" id="dateRow" style="display:none">
+          <input type="date" id="tDate">
+        </div>
+        <div class="row" id="rangeRow" style="display:none">
+          <input type="date" id="tFrom">
+          <span class="tilde">〜</span>
+          <input type="date" id="tTo">
+        </div>
+        <div class="row" id="weeklyRow" style="display:none">
+          <div class="wdaysPick" id="wdaysPick"></div>
+        </div>
+        <div class="row" id="yearlyRow" style="display:none">
+          <span class="tilde" style="flex:0 0 auto" data-i18n="yearlyLabel">毎年 くりかえす日</span>
+          <input type="date" id="tYearly">
+        </div>
+        <div class="row" id="untilRow" style="display:none">
+          <span class="tilde" style="flex:0 0 auto" data-i18n="untilLabel">いつまで(なくてもよい)</span>
+          <input type="date" id="tUntil">
+        </div>
+        <button class="add" id="tAdd" data-i18n="submitAdd">足す</button>
+        <p class="warn" id="tWarn"></p>
+      </div>
+    </section>
+  </div>
+
+  <div class="page" id="page-fish">
+    <section id="fishSec">
+      <h2 data-i18n="fishTitle">集中釣り</h2>
+      <p class="sub" data-i18n="fishSub">ワームを選んで、糸を垂らす。<br>
+        ちゃんと釣れれば、お金は一切かかりません。<br>
+        画面を離れると糸が切れて、選んだ金額が引き落とされます。<br>取り消せるのは 垂らしてから10秒だけ。</p>
+      <p class="warn" style="margin:6px 0 14px" data-i18n="fishAutoLockWarn">⚠️ 自動ロックがオンだと、画面が暗くなって釣りが失敗したことになります。設定 &gt; 画面表示と明るさ &gt; 自動ロック を「なし」にしておいてください。</p>
+
+      <div class="pond" id="pond">
+        <div class="water"></div>
+        <svg class="scene" id="scene" viewBox="0 0 300 190" aria-hidden="true"></svg>
+        <div class="pondIn">
+          <div class="pondState" id="pondState">まだ 糸を垂らしていません</div>
+          <div class="pondBig" id="pondBig">—</div>
+          <div class="pondSub" id="pondSub"></div>
+        </div>
+      </div>
+
+      <div class="wormPick" id="wormPick"></div>
+
+      <button class="tool" id="changeCardBtn" style="display:none;margin:2px 0 0;width:100%" data-i18n="changeCard">カードを変更</button>
+
+      <div class="fishBtns">
+        <button class="cast" id="castBtn">ワームを選んで 糸を垂らす</button>
+        <button class="pull" id="pullBtn" style="display:none">糸を上げて 取り消す</button>
+      </div>
+      <p class="fishNote" id="fishNote"></p>
+      <div class="payModal" id="payModal" style="display:none">
+        <div class="payCard">
+          <h3 data-i18n="payTitle">お支払い方法の登録</h3>
+          <p class="sub" data-i18n="paySub">集中釣りで失敗したときだけ、ここに登録したカードに料金が請求されます。成功すれば一切かかりません。</p>
+          <div id="cardElement"></div>
+          <p class="warn" id="payWarn"></p>
+          <button class="add" id="payConfirmBtn" data-i18n="payConfirm">カードを登録する</button>
+          <button class="tool" id="payCancelBtn" style="margin-top:8px" data-i18n="cancel">やめる</button>
+        </div>
+      </div>
+
+      <div class="creel">
+        <div class="creelHead">
+          <span data-i18n="creelLabel">びく（釣った魚）</span>
+          <span id="creelCount">0 / 129</span>
+        </div>
+        <div class="creelGrid" id="creelGrid"></div>
+      </div>
+
+      <div class="rarityCard">
+        <button class="rarityToggle" id="rarityToggle" aria-expanded="false">
+          <span data-i18n="rarityTitle">レア度について</span><span class="rc-arrow" id="rarityArrow">▾</span>
+        </button>
+        <div class="rarityBody" id="rarityBody" style="display:none">
+          <div class="rarityItem">
+            <span class="rdot" style="background:#B7C4D6"></span>
+            <span class="rn" data-i18n="r0n">ふつう</span><span class="rd" data-i18n="r0d">どこでも、いちばんよく釣れる</span>
+          </div>
+          <div class="rarityItem">
+            <span class="rdot" style="background:#8FB0D6"></span>
+            <span class="rn" data-i18n="r1n">よくいる</span><span class="rd" data-i18n="r1d">それなりの確率で釣れる</span>
+          </div>
+          <div class="rarityItem">
+            <span class="rdot" style="background:#8C6BC4"></span>
+            <span class="rn" data-i18n="r2n">なかなか</span><span class="rd" data-i18n="r2d">少しめずらしい</span>
+          </div>
+          <div class="rarityItem">
+            <span class="rdot" style="background:#5EAAA3"></span>
+            <span class="rn" data-i18n="r3n">みごと</span><span class="rd" data-i18n="r3d">なかなか出会えない</span>
+          </div>
+          <div class="rarityItem">
+            <span class="rdot" style="background:#E0A020"></span>
+            <span class="rn" data-i18n="r4n">大物</span><span class="rd" data-i18n="r4d">めったに釣れない大物</span>
+          </div>
+          <div class="rarityItem">
+            <span class="rdot" style="background:#E0568C"></span>
+            <span class="rn" data-i18n="r5n">伝説</span><span class="rd" data-i18n="r5d">ごくわずかな確率、最高レア</span>
+          </div>
+          <p class="rarityNote" data-i18n="rarityNote">長いワーム（長く待つほど）を使うほど、レアな魚が出やすくなります。</p>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <footer data-i18n="footer">
+    予定はこの端末に保存されます。<br>
+    ほかの人には見えません。
+  </footer>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  // ── 多言語対応(フェーズ1: 画面の固定文言のみ) ──────────────
+  // 端末(iPhone)の言語設定を見て、日本語以外なら英語で表示する。
+  // 対応言語を増やす場合はSTRINGSにキーを追加すればよい。
+  const LANG = (function(){
+    const raw = (navigator.language || (navigator.languages && navigator.languages[0]) || "ja");
+    return raw.toLowerCase().startsWith("ja") ? "ja" : "en";
+  })();
+  const STRINGS = {
+    ja: {
+      title: "To Do集中時計",
+      subtitle: "24時間時計、To Doリスト、お金をかけた集中釣り",
+      nowLabel: "いま",
+      durFmt: (h,m) => `${h?h+"時間":""}${m?m+"分":(h?"":"0分")}`,
+      tabClock: "とけい・よてい", tabTodo: "やること", tabFish: "つり",
+      turnHint: "円をつまんで回すと、予定ぜんたいをずらせます",
+      scheduleTitle: "よてい",
+      addNew: "あたらしく 足す",
+      addNewClockSub: "日をまたぐ時間(23:00〜6:00 など)も入れられます",
+      placeholderClockName: "なまえ(例: 勉強)",
+      submitAdd: "足す",
+      resetSample: "見本にもどす",
+      clearAll: "ぜんぶ消す",
+      mysetTitle: "マイセット",
+      mysetSub: "いまの予定を、名前をつけて保存できます（最大30個）",
+      placeholderSetName: "セットの名前(例: 出勤日)",
+      noDate: "日付なし",
+      mysetDateSub: "日付を決めると、その日になったら自動で あてはまります",
+      mysetSave: "いまの予定を保存",
+      todoTitle: "やること",
+      todoSub: "日付・期間・毎週・毎年から えらべます",
+      viewList: "リスト", viewCal: "カレンダー",
+      somedayTitle: "いつか（日付なし）",
+      calToday: "きょうへ",
+      placeholderTodoName: "やること(例: 友人と釣りに行く)",
+      kindDate: "日付", kindRange: "期間", kindWeekly: "毎週", kindYearly: "毎年",
+      yearlyLabel: "毎年 くりかえす日",
+      untilLabel: "いつまで(なくてもよい)",
+      fishTitle: "集中釣り",
+      fishSub: "ワームを選んで、糸を垂らす。<br>ちゃんと釣れれば、お金は一切かかりません。<br>画面を離れると糸が切れて、選んだ金額が引き落とされます。<br>取り消せるのは 垂らしてから10秒だけ。",
+      fishAutoLockWarn: "⚠️ 自動ロックがオンだと、画面が暗くなって釣りが失敗したことになります。設定 &gt; 画面表示と明るさ &gt; 自動ロック を「なし」にしておいてください。",
+      payTitle: "お支払い方法の登録",
+      paySub: "集中釣りで失敗したときだけ、ここに登録したカードに料金が請求されます。成功すれば一切かかりません。",
+      payConfirm: "カードを登録する",
+      cancel: "やめる",
+      creelLabel: "びく（釣った魚）",
+      rarityTitle: "レア度について",
+      r0n: "ふつう", r0d: "どこでも、いちばんよく釣れる",
+      r1n: "よくいる", r1d: "それなりの確率で釣れる",
+      r2n: "なかなか", r2d: "少しめずらしい",
+      r3n: "みごと", r3d: "なかなか出会えない",
+      r4n: "大物", r4d: "めったに釣れない大物",
+      r5n: "伝説", r5d: "ごくわずかな確率、最高レア",
+      rarityNote: "長いワーム（長く待つほど）を使うほど、レアな魚が出やすくなります。",
+      footer: "予定はこの端末に保存されます。<br>ほかの人には見えません。",
+      accountTitle: "アカウント",
+      accountSub: "サインインすると、機種変更してもデータを引き継げます",
+      accountSignedOut: "サインインしていません",
+      accountSignedIn: "サインイン済み",
+      signInApple: "Appleでサインイン",
+      signOut: "サインアウト",
+      syncing: "同期しています…",
+      syncSuccess: "同期しました",
+      syncFail: "同期に失敗しました。時間をおいて試してください。",
+      syncConflictConfirm: "この端末とクラウドで「今日の予定表」の内容が違います。\nこの端末の予定表を使いますか？\n(「キャンセル」を押すと、クラウド側の予定表が使われます。やること・釣果・マイセットは自動でまとめられます)",
+      termsLink: "利用規約",
+      privacyLink: "プライバシーポリシー",
+      changeCard: "カードを変更",
+      cardChanged: "カードを変更しました",
+      deleteAccount: "アカウントを削除",
+      deleteAccountSub: "サインイン中のデータと決済情報をすべて削除します。取り消せません。",
+      deleteAccountConfirm: "アカウントを削除しますか？サーバー上の予定・やることリスト・釣った魚の記録、および決済情報がすべて削除されます。この操作は取り消せません。",
+      deleteAccountDoing: "削除しています…",
+      deleteAccountDone: "アカウントを削除しました",
+      deleteAccountFail: "削除に失敗しました。時間をおいて試してください。",
+      payNotReady: "決済の準備ができていません。時間をおいて試してください。",
+      cardRegisterFailedGeneric: "登録に失敗しました",
+      cardRegistered: "カードを登録しました。あらためて糸を垂らしてください。",
+      cardRegisterFailed: "登録に失敗しました。時間をおいて試してください。",
+      trialLabel: "ためし",
+      hoursUnit: h => `${h}時間`,
+      tenSecLabel: "10秒",
+      notCastYet: "まだ 糸を垂らしていません",
+      castSubFail: (yen,hours) => `失敗で ¥${yen.toLocaleString()} ／ ${hours}時間で釣れる`,
+      castSubFree: "お金はかかりません ／ 10秒で釣れる",
+      castBtnFree: "ためしに 糸を垂らす（無料）",
+      castBtnPaid: (name,yen) => `${name}で 糸を垂らす（失敗で¥${yen.toLocaleString()}）`,
+      noteFree: "お試しなので お金はかかりません。",
+      notePaymentNeeded: "はじめに お支払い方法の登録が必要です。",
+      noteCancelWindow: "垂らしてから10秒以内なら、取り消せます。",
+      castingState: name => `${name}で 釣り中`,
+      castingSubFail: yen => `失敗すると ¥${yen.toLocaleString()} が引き落とされます`,
+      castingSubTrial: "ためし釣り",
+      pullBtnCancel: rest => `糸を上げて 取り消す（${rest}）`,
+      noteCancelWindowActive: "取り消せるのは いまから10秒だけです。",
+      pullBtnLocked: "もう 取り消せません",
+      noteLeaveWarnPaid: "この画面を離れると 糸が切れて、お金が引き落とされます。",
+      noteLeaveWarnFree: "この画面を離れると 糸が切れます。",
+      creelEmpty: "まだ 何も釣れていません",
+      preparing: "準備しています…",
+      networkFailRetry: "通信に失敗しました。もう一度お試しください。",
+      unpaidBalance: yen => `前回の集中釣りの精算(¥${yen.toLocaleString()})がまだ済んでいません。カードを確認・変更してください。`,
+      throwingState: "投げています",
+      cancelFailRetry: "取り消しに失敗しました。もう一度お試しください。",
+      canceledBig: "取り消しました",
+      canceledSubPaid: "お金はかかりませんでした",
+      canceledSubTrial: "ためし釣りを やめました",
+      noteAnytime: "またいつでも 糸を垂らせます。",
+      caughtState: "釣れました",
+      caughtSubPaid: rarity => `${rarity} ／ お金はかかりませんでした`,
+      caughtNote: "びくに入りました。",
+      snappedState: "糸が切れました",
+      lostBig: name => `${name} を 失いました`,
+      lostSubPaid: yen => `¥${yen.toLocaleString()} が引き落とされます`,
+      lostSubTrial: "ためし釣りなので お金はかかりません",
+      leftNote: "画面を離れたため、釣りは終わりました。",
+      feedbackResetSample: "見本にもどしました",
+      feedbackClearedAll: "ぜんぶ消しました",
+      listEmpty: "まだ何も入っていません",
+      delAria: "消す",
+      totalTxtFmt: (uh,um,fh,fm) => `うまっている ${uh}時間${um}分 ／ あいている ${fh}時間${fm}分`,
+      actNowNone: "よてい なし",
+      leftNowFmt: (h,m) => `あと ${h?h+"時間":""}${m}分`,
+      turnHintDefault: "円をつまんで回すと、予定ぜんたいをずらせます",
+      turnShiftFmt: (sign,hh,mm) => `ぜんたいを <b>${sign}${hh?hh+"時間":""}${mm?mm+"分":(hh?"":"0分")}</b> ずらす`,
+      warnNameRequired: "なまえを入れてください",
+      warnSameTime: "はじまりと おわりが同じです",
+      warnOverlap: name => `「${name}」と重なっています`,
+      todayLabel: "きょう", tomorrowLabel: "あした", yesterdayLabel: "きのう",
+      mysetUse: "使う", mysetDel: "消す",
+      mysetAutoSwitchFmt: date => `📅 ${date} に自動で切り替わります`,
+      mysetNoDate: "日付なし",
+      mysetEmpty: "まだ ありません",
+      mysetAppliedFmt: name => `「${name}」を あてはめました`,
+      mysetCountFmt: (n,max) => `${n} / ${max} 個`,
+      mysetNameRequired: "名前を入れてください",
+      mysetMaxReachedFmt: max => `保存できるのは 最大${max}個までです。いらないものを消してください`,
+      mysetAutoAppliedFmt: name => `きょうは「${name}」に 自動で切り替わりました`,
+      wdn: ["日","月","火","水","木","金","土"],
+      todoWarnTextRequired: "やることを入れてください",
+      todoWarnDateRequired: "日付を入れてください",
+      todoWarnRangeRequired: "はじまりと おわりを入れてください",
+      todoWarnRangeOrder: "はじまりが おわりより あとです",
+      todoWarnWeekdayRequired: "曜日を えらんでください",
+      todoWarnYearlyRequired: "毎年の日付を入れてください",
+      todoDatedEmpty: "日付つきのやることは まだありません",
+      todoSomedayEmpty: "ありません",
+      todoLatePrefix: "すぎた ",
+      rangeFmt: (from,to) => `${from}〜${to}`,
+      untilSuffixFmt: date => `（${date}まで）`,
+      weeklyFmt: (wd,until) => `毎週${wd}${until}`,
+      yearlyFmt: (mm,dd,until) => `毎年 ${mm}/${dd}${until}`,
+      calNoneToday: "きょう ・ 予定なし",
+      calNone: "予定なし",
+      calMonthLabelFmt: (y,m) => `${y}年 ${m}月`,
+      calMonEmpty: "予定はありません"
+    },
+    en: {
+      title: "Focus Clock To-Do",
+      subtitle: "24-hour clock, to-do list, and cash-on-the-line focus fishing",
+      nowLabel: "Now",
+      durFmt: (h,m) => `${h?h+"h ":""}${m?m+"m":(h?"":"0m")}`,
+      tabClock: "Clock & Plan", tabTodo: "To-Do", tabFish: "Fishing",
+      turnHint: "Pinch and turn the circle to shift your whole schedule",
+      scheduleTitle: "Plan",
+      addNew: "Add New",
+      addNewClockSub: "You can add times that cross midnight (e.g. 23:00–6:00) too",
+      placeholderClockName: "Name (e.g. Study)",
+      submitAdd: "Add",
+      resetSample: "Reset to sample",
+      clearAll: "Clear all",
+      mysetTitle: "My Sets",
+      mysetSub: "Save your current schedule under a name (up to 30)",
+      placeholderSetName: "Set name (e.g. Workday)",
+      noDate: "No date",
+      mysetDateSub: "Set a date and it will apply automatically on that day",
+      mysetSave: "Save current schedule",
+      todoTitle: "To-Do",
+      todoSub: "Choose from date, range, weekly, or yearly",
+      viewList: "List", viewCal: "Calendar",
+      somedayTitle: "Someday (no date)",
+      calToday: "Today",
+      placeholderTodoName: "To-do (e.g. Go fishing with a friend)",
+      kindDate: "Date", kindRange: "Range", kindWeekly: "Weekly", kindYearly: "Yearly",
+      yearlyLabel: "Date it repeats every year",
+      untilLabel: "Until (optional)",
+      fishTitle: "Focus Fishing",
+      fishSub: "Pick a worm and cast your line.<br>Land the catch and it costs you nothing.<br>Leave the screen and the line snaps — the amount you picked is charged.<br>You can only cancel within 10 seconds of casting.",
+      fishAutoLockWarn: "⚠️ If Auto-Lock is on, the screen going dark counts as leaving and your fishing will fail. Go to Settings &gt; Display &amp; Brightness &gt; Auto-Lock and set it to Never.",
+      payTitle: "Register a payment method",
+      paySub: "You'll only be charged on the card you register here if focus fishing fails. Succeed and nothing is charged.",
+      payConfirm: "Register card",
+      cancel: "Cancel",
+      creelLabel: "Creel (fish caught)",
+      rarityTitle: "About rarity",
+      r0n: "Common", r0d: "Found everywhere, bites most often",
+      r1n: "Frequent", r1d: "Bites with decent odds",
+      r2n: "Uncommon", r2d: "A little rare",
+      r3n: "Notable", r3d: "Not easy to come across",
+      r4n: "Big catch", r4d: "A big one that rarely bites",
+      r5n: "Legendary", r5d: "Extremely rare — the highest rarity",
+      rarityNote: "Longer worms (the longer the wait) make rarer fish more likely.",
+      footer: "Your plan is saved on this device.<br>No one else can see it.",
+      accountTitle: "Account",
+      accountSub: "Sign in to carry your data over when you switch devices",
+      accountSignedOut: "Not signed in",
+      accountSignedIn: "Signed in",
+      signInApple: "Sign in with Apple",
+      signOut: "Sign out",
+      syncing: "Syncing…",
+      syncSuccess: "Synced",
+      syncFail: "Sync failed. Please try again later.",
+      syncConflictConfirm: "This device and the cloud have different \"today's schedule\" contents.\nUse this device's schedule?\n(Press Cancel to use the cloud's schedule instead. To-dos, catches, and saved sets are merged automatically.)",
+      termsLink: "Terms of Service",
+      privacyLink: "Privacy Policy",
+      changeCard: "Change Card",
+      cardChanged: "Card changed",
+      deleteAccount: "Delete Account",
+      deleteAccountSub: "This permanently deletes your synced data and payment info. This cannot be undone.",
+      deleteAccountConfirm: "Delete your account? Your synced schedule, to-dos, fishing records, and payment info will all be permanently deleted. This cannot be undone.",
+      deleteAccountDoing: "Deleting…",
+      deleteAccountDone: "Account deleted",
+      deleteAccountFail: "Deletion failed. Please try again later.",
+      payNotReady: "Payment isn't ready yet. Please try again later.",
+      cardRegisterFailedGeneric: "Registration failed",
+      cardRegistered: "Card registered. Please cast your line again.",
+      cardRegisterFailed: "Registration failed. Please try again later.",
+      trialLabel: "Trial",
+      hoursUnit: h => `${h}h`,
+      tenSecLabel: "10s",
+      notCastYet: "Haven't cast a line yet",
+      castSubFail: (yen,hours) => `¥${yen.toLocaleString()} on failure / catches in ${hours}h`,
+      castSubFree: "Free / catches in 10s",
+      castBtnFree: "Cast a trial line (free)",
+      castBtnPaid: (name,yen) => `Cast with ${name} (¥${yen.toLocaleString()} on failure)`,
+      noteFree: "This is a trial, so it's free.",
+      notePaymentNeeded: "You need to register a payment method first.",
+      noteCancelWindow: "You can cancel within 10 seconds of casting.",
+      castingState: name => `Fishing with ${name}`,
+      castingSubFail: yen => `¥${yen.toLocaleString()} will be charged on failure`,
+      castingSubTrial: "Trial cast",
+      pullBtnCancel: rest => `Reel in & cancel (${rest})`,
+      noteCancelWindowActive: "You can only cancel within the next 10 seconds.",
+      pullBtnLocked: "Can no longer cancel",
+      noteLeaveWarnPaid: "Leaving this screen will snap the line and charge you.",
+      noteLeaveWarnFree: "Leaving this screen will snap the line.",
+      creelEmpty: "Nothing caught yet",
+      preparing: "Preparing…",
+      networkFailRetry: "Connection failed. Please try again.",
+      unpaidBalance: yen => `Your last focus-fishing charge (¥${yen.toLocaleString()}) hasn't gone through yet. Please check or update your card.`,
+      throwingState: "Casting…",
+      cancelFailRetry: "Cancel failed. Please try again.",
+      canceledBig: "Canceled",
+      canceledSubPaid: "You weren't charged",
+      canceledSubTrial: "Trial cast canceled",
+      noteAnytime: "You can cast again anytime.",
+      caughtState: "Caught it!",
+      caughtSubPaid: rarity => `${rarity} / You weren't charged`,
+      caughtNote: "Added to your creel.",
+      snappedState: "Line snapped",
+      lostBig: name => `Lost the ${name}`,
+      lostSubPaid: yen => `¥${yen.toLocaleString()} will be charged`,
+      lostSubTrial: "This was a trial, so no charge",
+      leftNote: "You left the screen, so fishing ended.",
+      feedbackResetSample: "Reset to sample",
+      feedbackClearedAll: "Cleared everything",
+      listEmpty: "Nothing added yet",
+      delAria: "Delete",
+      totalTxtFmt: (uh,um,fh,fm) => `Busy ${uh}h ${um}m / Free ${fh}h ${fm}m`,
+      actNowNone: "Nothing scheduled",
+      leftNowFmt: (h,m) => `${h?h+"h ":""}${m}m left`,
+      turnHintDefault: "Pinch and turn the circle to shift your whole schedule",
+      turnShiftFmt: (sign,hh,mm) => `Shift everything by <b>${sign}${hh?hh+"h ":""}${mm?mm+"m":(hh?"":"0m")}</b>`,
+      warnNameRequired: "Please enter a name",
+      warnSameTime: "Start and end are the same",
+      warnOverlap: name => `Overlaps with "${name}"`,
+      todayLabel: "Today", tomorrowLabel: "Tomorrow", yesterdayLabel: "Yesterday",
+      mysetUse: "Use", mysetDel: "Delete",
+      mysetAutoSwitchFmt: date => `📅 Switches automatically on ${date}`,
+      mysetNoDate: "No date",
+      mysetEmpty: "None yet",
+      mysetAppliedFmt: name => `Applied "${name}"`,
+      mysetCountFmt: (n,max) => `${n} / ${max}`,
+      mysetNameRequired: "Please enter a name",
+      mysetMaxReachedFmt: max => `You can save up to ${max}. Please delete one you don't need`,
+      mysetAutoAppliedFmt: name => `Automatically switched to "${name}" today`,
+      wdn: ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"],
+      todoWarnTextRequired: "Please enter a to-do",
+      todoWarnDateRequired: "Please enter a date",
+      todoWarnRangeRequired: "Please enter a start and end",
+      todoWarnRangeOrder: "The start is after the end",
+      todoWarnWeekdayRequired: "Please choose a day of the week",
+      todoWarnYearlyRequired: "Please enter a yearly date",
+      todoDatedEmpty: "No dated to-dos yet",
+      todoSomedayEmpty: "None",
+      todoLatePrefix: "Overdue ",
+      rangeFmt: (from,to) => `${from}–${to}`,
+      untilSuffixFmt: date => ` (until ${date})`,
+      weeklyFmt: (wd,until) => `Every ${wd}${until}`,
+      yearlyFmt: (mm,dd,until) => `Every year ${mm}/${dd}${until}`,
+      calNoneToday: "Today · Nothing scheduled",
+      calNone: "Nothing scheduled",
+      calMonthLabelFmt: (y,m) => `${y}/${m}`,
+      calMonEmpty: "Nothing scheduled"
+    }
+  };
+  const T = STRINGS[LANG];
+  function applyI18n(){
+    document.documentElement.lang = LANG;
+    document.querySelectorAll("[data-i18n]").forEach(el=>{
+      const key = el.dataset.i18n;
+      if(T[key] != null) el.innerHTML = T[key];
+    });
+    document.querySelectorAll("[data-i18n-ph]").forEach(el=>{
+      const key = el.dataset.i18nPh;
+      if(T[key] != null) el.setAttribute("placeholder", T[key]);
+    });
+  }
+  applyI18n();
+
+  const COLORS = ["#A5B4FC","#F9A8D4","#86EFAC","#FDBA74","#FDE047","#7DD3FC","#C4B5FD","#FCA5A5"];
+  const SAMPLE_NAMES_JA = ["朝食","運動","入浴","仕事","昼食","仕事","運動","仕事","夕食","自由","入浴","自由","睡眠"];
+  const SAMPLE_NAMES_EN = ["Breakfast","Exercise","Bath","Work","Lunch","Work","Exercise","Work","Dinner","Free","Bath","Free","Sleep"];
+  const SAMPLE_TIMES = [
+    { from:300,  to:360,  color:"#FDBA74" },
+    { from:360,  to:390,  color:"#FCA5A5" },
+    { from:390,  to:420,  color:"#F9A8D4" },
+    { from:420,  to:660,  color:"#86EFAC" },
+    { from:660,  to:720,  color:"#FDBA74" },
+    { from:720,  to:840,  color:"#86EFAC" },
+    { from:840,  to:900,  color:"#FCA5A5" },
+    { from:900,  to:1020, color:"#86EFAC" },
+    { from:1020, to:1080, color:"#FDBA74" },
+    { from:1080, to:1140, color:"#C4B5FD" },
+    { from:1140, to:1170, color:"#F9A8D4" },
+    { from:1170, to:1260, color:"#C4B5FD" },
+    { from:1260, to:300,  color:"#A5B4FC" }
+  ];
+  const SAMPLE_NAMES = LANG === "en" ? SAMPLE_NAMES_EN : SAMPLE_NAMES_JA;
+  const SAMPLE = SAMPLE_TIMES.map((t,i)=> ({ name: SAMPLE_NAMES[i], from:t.from, to:t.to, color:t.color }));
+
+  const $ = id => document.getElementById(id);
+  const pad = n => String(n).padStart(2,"0");
+  const toHM = m => pad(Math.floor(m/60)%24)+":"+pad(m%60);
+  const fromHM = s => { const [h,m] = s.split(":").map(Number); return h*60+m; };
+  const esc = s => String(s).replace(/[<>&]/g, c=>({"<":"&lt;",">":"&gt;","&":"&amp;"}[c]));
+
+  const store = {
+    load(){
+      try{ const v = localStorage.getItem("ichinichi"); return v ? JSON.parse(v) : null; }
+      catch(e){ return null; }
+    },
+    save(v){ try{ localStorage.setItem("ichinichi", JSON.stringify(v)); }catch(e){} }
+  };
+
+  let items = store.load() || SAMPLE.slice();
+  let pickedColor = COLORS[0];
+  let selected = -1;
+  let turn = 0;
+  const wrapMin = m => ((m % 1440) + 1440) % 1440;
+  const shifted = it => ({ ...it, from: wrapMin(it.from + turn), to: wrapMin(it.to + turn) });
+
+  const CX = 200, CY = 200, R_OUT = 158, R_IN = 92, R_HOUR = 178;
+  const toXY = (r, mins) => {
+    const a = (mins/1440)*Math.PI*2 - Math.PI/2;
+    return [CX + r*Math.cos(a), CY + r*Math.sin(a)];
+  };
+  function arcPath(from, to){
+    const span = to - from;
+    const big = span > 720 ? 1 : 0;
+    const [x1,y1] = toXY(R_OUT, from), [x2,y2] = toXY(R_OUT, to);
+    const [x3,y3] = toXY(R_IN,  to),   [x4,y4] = toXY(R_IN,  from);
+    return `M${x1} ${y1} A${R_OUT} ${R_OUT} 0 ${big} 1 ${x2} ${y2}
+            L${x3} ${y3} A${R_IN} ${R_IN} 0 ${big} 0 ${x4} ${y4} Z`;
+  }
+  function pieces(it){
+    return it.from <= it.to ? [[it.from, it.to]] : [[it.from, 1440],[0, it.to]];
+  }
+  const durOf = it => it.from <= it.to ? it.to - it.from : (1440 - it.from) + it.to;
+  const contains = (it, m) => it.from <= it.to ? (m >= it.from && m < it.to) : (m >= it.from || m < it.to);
+
+  function drawDial(){
+    const nowM = curMin();
+    let s = "";
+    s += `<circle class="ring" cx="${CX}" cy="${CY}" r="${(R_OUT+R_IN)/2}" fill="none" stroke="var(--yoru)" stroke-width="${R_OUT-R_IN}" opacity=".45"/>`;
+    s += `<path class="ring" d="${arcPath(360,1080)}" fill="#FFFFFF" opacity=".75"/>`;
+    items.map(shifted).forEach((it, i) => {
+      pieces(it).forEach(([a,b]) => {
+        if(b - a < 1) return;
+        s += `<path class="seg ring" data-i="${i}" d="${arcPath(a,b)}" fill="${it.color}" stroke="var(--kami)" stroke-width="2" opacity="${selected===i?1:.92}"/>`;
+      });
+      const seg = pieces(it).sort((p,q)=>(q[1]-q[0])-(p[1]-p[0]))[0];
+      const span = seg[1] - seg[0];
+      if(span >= 18){
+        const mid = (seg[0]+seg[1])/2;
+        const [tx,ty] = toXY((R_OUT+R_IN)/2, mid);
+        const deg = (mid/1440)*360;
+        const rot = deg > 180 ? deg + 90 : deg - 90;
+        const fs = span < 40 ? 9.5 : span < 70 ? 10.5 : 11.5;
+        s += `<text class="segLabel" x="${tx}" y="${ty}" font-size="${fs}" transform="rotate(${rot.toFixed(2)} ${tx.toFixed(2)} ${ty.toFixed(2)})" text-anchor="middle" dominant-baseline="middle">${esc(it.name)}</text>`;
+      }
+    });
+    for(let h=0; h<24; h++){
+      const m = h*60, major = h%6===0;
+      const [ax,ay] = toXY(R_OUT+3, m), [bx,by] = toXY(R_OUT+(major?11:7), m);
+      s += `<line x1="${ax}" y1="${ay}" x2="${bx}" y2="${by}" stroke="${major?'var(--sumi)':'var(--kasumi)'}" stroke-width="${major?2:1.4}" stroke-linecap="round"/>`;
+      const [tx,ty] = toXY(R_HOUR, m);
+      s += `<text class="hourTxt ${major?'major':''}" x="${tx}" y="${ty}" text-anchor="middle" dominant-baseline="middle">${h}</text>`;
+    }
+    const [hx,hy] = toXY(R_OUT-6, nowM);
+    s += `<line x1="${CX}" y1="${CY}" x2="${hx}" y2="${hy}" stroke="var(--hari)" stroke-width="2.6" stroke-linecap="round"/>`;
+    s += `<circle cx="${hx}" cy="${hy}" r="5" fill="var(--hari)"/>`;
+    s += `<circle cx="${CX}" cy="${CY}" r="4.5" fill="var(--hari)"/>`;
+    $("dial").innerHTML = s;
+    $("dial").querySelectorAll(".seg").forEach(el=>{
+      el.onclick = ()=>{ selected = selected===+el.dataset.i ? -1 : +el.dataset.i; render(); };
+    });
+  }
+
+  function curMin(){
+    const d = new Date();
+    return d.getHours()*60 + d.getMinutes() + d.getSeconds()/60;
+  }
+
+  function drawList(){
+    const sorted = items.map((it,i)=>({it,i})).sort((a,b)=>a.it.from-b.it.from);
+    $("list").innerHTML = sorted.map(({it,i})=>{
+      const d = durOf(it), h = Math.floor(d/60), mm = d%60;
+      return `<div class="item ${selected===i?'on':''}" data-i="${i}">
+        <span class="dot" style="background:${it.color}"></span>
+        <span class="nm">${esc(it.name)}</span>
+        <span class="tm">${toHM(it.from)}〜${toHM(it.to)}</span>
+        <span class="dur">${T.durFmt(h, mm)}</span>
+        <button class="x" data-del="${i}" aria-label="${T.delAria}">×</button>
+      </div>`;
+    }).join("") || `<p class="sub">${T.listEmpty}</p>`;
+    $("list").querySelectorAll("[data-del]").forEach(b=>{
+      b.onclick = e=>{ e.stopPropagation(); items.splice(+b.dataset.del,1); selected=-1; commit(); };
+    });
+    $("list").querySelectorAll(".item").forEach(el=>{
+      el.onclick = ()=>{ selected = selected===+el.dataset.i ? -1 : +el.dataset.i; render(); };
+    });
+    const used = items.reduce((s,it)=>s+durOf(it),0);
+    const free = Math.max(0, 1440-used);
+    $("totalTxt").textContent = T.totalTxtFmt(Math.floor(used/60), pad(used%60), Math.floor(free/60), pad(free%60));
+  }
+
+  function drawNow(){
+    const nowM = curMin();
+    const d = new Date();
+    $("clkNow").textContent = pad(d.getHours())+":"+pad(d.getMinutes());
+    const cur = items.map(shifted).find(it=>contains(it, nowM));
+    $("actNow").textContent = cur ? cur.name : T.actNowNone;
+    if(cur){
+      let left = (cur.to - nowM + 1440) % 1440;
+      const h = Math.floor(left/60), m = Math.floor(left%60);
+      $("leftNow").style.display = "";
+      $("leftNow").textContent = T.leftNowFmt(h, m);
+    }else{
+      $("leftNow").style.display = "none";
+    }
+  }
+
+  function render(){ drawDial(); drawList(); drawNow(); }
+  function commit(){ store.save(items); render(); }
+
+  $("swatches").innerHTML = COLORS.map(c=>
+    `<button class="sw" style="background:${c}" data-c="${c}" aria-pressed="${c===pickedColor}"></button>`).join("");
+  $("swatches").querySelectorAll(".sw").forEach(b=>{
+    b.onclick = ()=>{
+      pickedColor = b.dataset.c;
+      $("swatches").querySelectorAll(".sw").forEach(x=>x.setAttribute("aria-pressed", x.dataset.c===pickedColor));
+    };
+  });
+
+  $("addBtn").onclick = ()=>{
+    const name = $("fName").value.trim().slice(0,8);
+    const from = fromHM($("fFrom").value), to = fromHM($("fTo").value);
+    $("warn").textContent = "";
+    if(!name){ $("warn").textContent = T.warnNameRequired; return; }
+    if(from === to){ $("warn").textContent = T.warnSameTime; return; }
+    const nw = { name, from, to, color: pickedColor };
+    const clash = items.find(it => overlaps(it, nw));
+    if(clash){ $("warn").textContent = T.warnOverlap(clash.name); return; }
+    items.push(nw);
+    $("fName").value = "";
+    commit();
+  };
+  function overlaps(a,b){
+    for(let m=0;m<1440;m++) if(contains(a,m) && contains(b,m)) return true;
+    return false;
+  }
+
+  let toolNoteTimer = null;
+  function toolFeedback(msg){
+    const list = $("list"), note = $("toolNote");
+    list.classList.remove("flashList");
+    void list.offsetWidth;
+    list.classList.add("flashList");
+    note.textContent = msg;
+    note.classList.add("show");
+    clearTimeout(toolNoteTimer);
+    toolNoteTimer = setTimeout(()=> note.classList.remove("show"), 1800);
+  }
+  function withScrollHold(fn){
+    const anchor = $("resetBtn");
+    const before = anchor.getBoundingClientRect().top;
+    fn();
+    requestAnimationFrame(()=>{
+      const after = anchor.getBoundingClientRect().top;
+      const diff = after - before;
+      if(diff) window.scrollBy(0, diff);
+    });
+  }
+  $("resetBtn").onclick = ()=>{
+    withScrollHold(()=>{ items = SAMPLE.slice(); selected=-1; turn=0; showTurn(); commit(); });
+    toolFeedback(T.feedbackResetSample);
+  };
+  $("clearBtn").onclick = ()=>{
+    withScrollHold(()=>{ items = []; selected=-1; turn=0; showTurn(); commit(); });
+    toolFeedback(T.feedbackClearedAll);
+  };
+
+  /* ══ マイセット ═══════════════════════════
+     名前と、任意で日付をつけて保存する(最大30個)。
+     日付をつけたセットは、その日になったら自動で あてはまる。 */
+  const MYSET_MAX = 30;
+  const setStore = {
+    load(){ try{ const v=localStorage.getItem("myClockSets"); return v?JSON.parse(v):null; }catch(e){ return null; } },
+    save(v){ try{ localStorage.setItem("myClockSets", JSON.stringify(v)); }catch(e){} }
+  };
+  let mySets = setStore.load() || [];
+  // 平日/休日 だった旧データが残っていても壊れないよう、kind を無視して読む
+  mySets = mySets.map(s => ({ id:s.id, name:s.name, date: s.date || null, items: s.items }));
+
+  function ymdToday(){
+    const d = new Date();
+    return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+  }
+  function fmtSetDate(ds){
+    const [y,m,d] = ds.split("-").map(Number);
+    const today = new Date(); const t = new Date(today.getFullYear(),today.getMonth(),today.getDate());
+    const dd = new Date(y,m-1,d);
+    const diff = Math.round((dd - t)/86400000);
+    const WDN = T.wdn;
+    if(diff===0) return T.todayLabel;
+    if(diff===1) return T.tomorrowLabel;
+    const base = `${m}/${d}(${WDN[dd.getDay()]})`;
+    return y===today.getFullYear() ? base : `${y}/${base}`;
+  }
+
+  function setRow(s){
+    return `<div class="mysetRow">
+      <div class="mysetTop">
+        <span class="nm">${esc(s.name)}</span>
+        <span class="mysetBtns">
+          <button class="mbtn use" data-use="${s.id}">${T.mysetUse}</button>
+          <button class="mbtn" data-setdel="${s.id}">${T.mysetDel}</button>
+        </span>
+      </div>
+      <div class="mysetDate ${s.date?'':'none'}">${s.date ? T.mysetAutoSwitchFmt(fmtSetDate(s.date)) : T.mysetNoDate}</div>
+    </div>`;
+  }
+  function renderMySets(){
+    $("setCount").textContent = T.mysetCountFmt(mySets.length, MYSET_MAX);
+    $("setList").innerHTML = mySets.length
+      ? mySets.slice().sort((a,b)=> (a.date||"9999-99-99").localeCompare(b.date||"9999-99-99")).map(setRow).join("")
+      : `<p class="todoEmpty">${T.mysetEmpty}</p>`;
+    document.querySelectorAll("[data-use]").forEach(b=>{
+      b.onclick = ()=>{
+        const s = mySets.find(x=>x.id === b.dataset.use);
+        if(!s) return;
+        withScrollHold(()=>{
+          items = s.items.map(it=>({ ...it }));
+          selected = -1; turn = 0; showTurn(); commit();
+        });
+        toolFeedback(T.mysetAppliedFmt(s.name));
+      };
+    });
+    document.querySelectorAll("[data-setdel]").forEach(b=>{
+      b.onclick = ()=>{
+        mySets = mySets.filter(x=>x.id !== b.dataset.setdel);
+        setStore.save(mySets);
+        renderMySets();
+      };
+    });
+    $("setSaveBtn").disabled = mySets.length >= MYSET_MAX;
+  }
+
+  $("setNoDate").onclick = ()=>{ $("setDate").value = ""; };
+
+  $("setSaveBtn").onclick = ()=>{
+    const name = $("setName").value.trim().slice(0,10);
+    $("setWarn").textContent = "";
+    if(!name){ $("setWarn").textContent = T.mysetNameRequired; return; }
+    if(mySets.length >= MYSET_MAX){
+      $("setWarn").textContent = T.mysetMaxReachedFmt(MYSET_MAX);
+      return;
+    }
+    mySets.push({
+      id: Date.now() + "_" + Math.random().toString(36).slice(2,6),
+      name,
+      date: $("setDate").value || null,
+      items: items.map(it=>({ ...it }))
+    });
+    setStore.save(mySets);
+    $("setName").value = ""; $("setDate").value = "";
+    renderMySets();
+  };
+
+  // 日付つきのセットが「今日」に来ていたら、1日1回だけ自動であてはめる。
+  const autoStore = {
+    get(){ try{ return localStorage.getItem("myClockSetsAutoDate"); }catch(e){ return null; } },
+    set(v){ try{ localStorage.setItem("myClockSetsAutoDate", v); }catch(e){} }
+  };
+  function checkAutoMySet(){
+    const today = ymdToday();
+    if(autoStore.get() === today) return;   // きょうはもう確認ずみ
+    autoStore.set(today);
+    const hit = mySets.find(s => s.date === today);
+    if(!hit) return;
+    items = hit.items.map(it=>({ ...it }));
+    selected = -1; turn = 0;
+    store.save(items);
+    render(); showTurn();
+    toolFeedback(T.mysetAutoAppliedFmt(hit.name));
+  }
+
+  const dialEl = $("dial"), boxEl = document.querySelector(".dialbox");
+  let drag = null;
+
+  function angleMin(ev){
+    const r = dialEl.getBoundingClientRect();
+    const x = (ev.clientX - r.left) / r.width  * 400 - CX;
+    const y = (ev.clientY - r.top ) / r.height * 400 - CY;
+    const a = Math.atan2(y, x) + Math.PI/2;
+    return wrapMin(a / (Math.PI*2) * 1440);
+  }
+  function inRing(ev){
+    const r = dialEl.getBoundingClientRect();
+    const x = (ev.clientX - r.left) / r.width  * 400 - CX;
+    const y = (ev.clientY - r.top ) / r.height * 400 - CY;
+    const d = Math.hypot(x, y);
+    return d >= R_IN - 6 && d <= R_OUT + 6;
+  }
+  dialEl.addEventListener("pointerdown", ev=>{
+    if(!inRing(ev)) return;
+    drag = { moved: 0, last: angleMin(ev), pointerId: ev.pointerId };
+    dialEl.setPointerCapture(ev.pointerId);
+    boxEl.classList.add("turning");
+  });
+  dialEl.addEventListener("pointermove", ev=>{
+    if(!drag) return;
+    const now = angleMin(ev);
+    let step = now - drag.last;
+    if(step >  720) step -= 1440;
+    if(step < -720) step += 1440;
+    drag.last = now;
+    drag.moved += Math.abs(step);
+    turn = wrapMin(turn + step);
+    drawDial(); drawNow(); showTurn();
+  });
+  function endDrag(){
+    if(!drag) return;
+    const wasTap = drag.moved < 4;
+    const pointerId = drag.pointerId;
+    drag = null;
+    boxEl.classList.remove("turning");
+    try{ if(pointerId != null && dialEl.hasPointerCapture(pointerId)) dialEl.releasePointerCapture(pointerId); }catch(e){}
+    if(wasTap){ turn = 0; showTurn(); render(); return; }
+    const snap = Math.round(turn / 5) * 5;
+    if(snap % 1440 !== 0){
+      items = items.map(it=>({ ...it, from: wrapMin(it.from + snap), to: wrapMin(it.to + snap) }));
+    }
+    turn = 0;
+    showTurn();
+    commit();
+  }
+  dialEl.addEventListener("pointerup", endDrag);
+  dialEl.addEventListener("pointercancel", endDrag);
+
+  function showTurn(){
+    const h = $("turnHint");
+    if(!drag){ h.innerHTML = T.turnHintDefault; return; }
+    const snap = Math.round(turn / 5) * 5;
+    const s = snap > 720 ? snap - 1440 : snap;
+    const sign = s >= 0 ? "+" : "−";
+    const av = Math.abs(s), hh = Math.floor(av/60), mm = av%60;
+    h.innerHTML = T.turnShiftFmt(sign, hh, mm);
+  }
+
+  const tstore = {
+    load(){ try{ const v=localStorage.getItem("yarukoto"); return v?JSON.parse(v):null; }catch(e){ return null; } },
+    save(v){ try{ localStorage.setItem("yarukoto",JSON.stringify(v)); }catch(e){} }
+  };
+  let todos = tstore.load() || [];
+  let todoView = "list";
+  let calFocus = null;
+
+  const WDN = T.wdn;
+  const ymd = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+  const todayStr = () => ymd(new Date());
+  const parseYMD = s => { const a = s.split("-").map(Number); return new Date(a[0], a[1]-1, a[2]); };
+  const dayDiff = s => Math.round((parseYMD(s) - parseYMD(todayStr())) / 86400000);
+
+  function fmtDate(s){
+    const n = dayDiff(s);
+    if(n === 0) return T.todayLabel;
+    if(n === 1) return T.tomorrowLabel;
+    if(n === -1) return T.yesterdayLabel;
+    const d = parseYMD(s), base = `${d.getMonth()+1}/${d.getDate()}(${WDN[d.getDay()]})`;
+    return d.getFullYear() === new Date().getFullYear() ? base : `${d.getFullYear()}/${base}`;
+  }
+  function saveTodos(){ tstore.save(todos); renderTodos(); }
+
+  function occursOn(t, ds){
+    if(t.kind === "date") return t.date === ds;
+    if(t.kind === "range") return ds >= t.dateFrom && ds <= t.dateTo;
+    if(t.kind === "weekly"){
+      const wd = parseYMD(ds).getDay();
+      if(!t.weekdays.includes(wd)) return false;
+      if(t.until && ds > t.until) return false;
+      return true;
+    }
+    if(t.kind === "yearly"){
+      if(ds.slice(5) !== t.monthDay) return false;
+      if(t.until && ds > t.until) return false;
+      return true;
+    }
+    return false;
+  }
+  function nextOccurrence(t){
+    if(t.kind === "date") return t.date;
+    if(t.kind === "range") return t.dateFrom;
+    if(t.kind === "weekly"){
+      const base = parseYMD(todayStr());
+      for(let i=0;i<7;i++){
+        const d = new Date(base); d.setDate(d.getDate()+i);
+        if(t.weekdays.includes(d.getDay())){
+          const ds = ymd(d);
+          if(!t.until || ds <= t.until) return ds;
+        }
+      }
+      return null;
+    }
+    if(t.kind === "yearly"){
+      const today = todayStr();
+      const [mm,dd] = t.monthDay.split("-").map(Number);
+      let y = Number(today.slice(0,4));
+      let ds = `${y}-${pad(mm)}-${pad(dd)}`;
+      if(ds < today){ y += 1; ds = `${y}-${pad(mm)}-${pad(dd)}`; }
+      if(t.until && ds > t.until) return null;
+      return ds;
+    }
+    return null;
+  }
+  function todoDateLabel(t){
+    if(t.kind === "date") return fmtDate(t.date);
+    if(t.kind === "range") return T.rangeFmt(fmtDate(t.dateFrom), fmtDate(t.dateTo));
+    if(t.kind === "weekly"){
+      const wd = t.weekdays.slice().sort().map(d=>WDN[d]).join("・");
+      return T.weeklyFmt(wd, t.until ? T.untilSuffixFmt(fmtDate(t.until)) : "");
+    }
+    if(t.kind === "yearly"){
+      const [mm,dd] = t.monthDay.split("-").map(Number);
+      return T.yearlyFmt(mm, dd, t.until ? T.untilSuffixFmt(fmtDate(t.until)) : "");
+    }
+    return "";
+  }
+  function todoLateSoon(t){
+    if(t.kind === "date"){
+      const n = dayDiff(t.date);
+      return { late: !t.done && n<0, soon: !t.done && n>=0 && n<=1 };
+    }
+    if(t.kind === "range"){
+      const nTo = dayDiff(t.dateTo), nFrom = dayDiff(t.dateFrom);
+      return { late: !t.done && nTo<0, soon: !t.done && nFrom<=1 && nTo>=0 };
+    }
+    if(t.kind === "weekly"){
+      const nx = nextOccurrence(t);
+      if(nx == null) return { late: !t.done, soon:false };
+      const n = dayDiff(nx);
+      return { late:false, soon: !t.done && n<=1 };
+    }
+    if(t.kind === "yearly"){
+      const nx = nextOccurrence(t);
+      if(nx == null) return { late: !t.done, soon:false };
+      const n = dayDiff(nx);
+      return { late:false, soon: !t.done && n<=1 };
+    }
+    return { late:false, soon:false };
+  }
+
+  let addKind = "none";
+  let selectedWdays = [];
+
+  function setAddKind(k){
+    addKind = k;
+    document.querySelectorAll(".kbtn").forEach(b=> b.setAttribute("aria-pressed", String(b.dataset.kind===k)));
+    $("dateRow").style.display   = k==="date"   ? "" : "none";
+    $("rangeRow").style.display  = k==="range"  ? "" : "none";
+    $("weeklyRow").style.display = k==="weekly" ? "" : "none";
+    $("yearlyRow").style.display = k==="yearly" ? "" : "none";
+    $("untilRow").style.display  = (k==="weekly" || k==="yearly") ? "" : "none";
+  }
+  document.querySelectorAll(".kbtn").forEach(b=>{
+    b.onclick = ()=> setAddKind(b.dataset.kind);
+  });
+  setAddKind("none");
+
+  $("wdaysPick").innerHTML = WDN.map((w,i)=>
+    `<button type="button" class="wday" data-d="${i}" aria-pressed="false">${w}</button>`).join("");
+  $("wdaysPick").querySelectorAll(".wday").forEach(b=>{
+    b.onclick = ()=>{
+      const d = +b.dataset.d;
+      const idx = selectedWdays.indexOf(d);
+      if(idx===-1) selectedWdays.push(d); else selectedWdays.splice(idx,1);
+      b.setAttribute("aria-pressed", String(idx===-1));
+    };
+  });
+
+  $("tAdd").onclick = ()=>{
+    const text = $("tName").value.trim().slice(0,24);
+    $("tWarn").textContent = "";
+    if(!text){ $("tWarn").textContent = T.todoWarnTextRequired; return; }
+    const todo = { id: Date.now() + "_" + Math.random().toString(36).slice(2,6), text, done:false, kind: addKind };
+    if(addKind === "date"){
+      if(!$("tDate").value){ $("tWarn").textContent = T.todoWarnDateRequired; return; }
+      todo.date = $("tDate").value;
+    }else if(addKind === "range"){
+      const from = $("tFrom").value, to = $("tTo").value;
+      if(!from || !to){ $("tWarn").textContent = T.todoWarnRangeRequired; return; }
+      if(from > to){ $("tWarn").textContent = T.todoWarnRangeOrder; return; }
+      todo.dateFrom = from; todo.dateTo = to;
+    }else if(addKind === "weekly"){
+      if(!selectedWdays.length){ $("tWarn").textContent = T.todoWarnWeekdayRequired; return; }
+      todo.weekdays = selectedWdays.slice().sort();
+      if($("tUntil").value) todo.until = $("tUntil").value;
+    }else if(addKind === "yearly"){
+      if(!$("tYearly").value){ $("tWarn").textContent = T.todoWarnYearlyRequired; return; }
+      const d = parseYMD($("tYearly").value);
+      todo.monthDay = pad(d.getMonth()+1) + "-" + pad(d.getDate());
+      if($("tUntil").value) todo.until = $("tUntil").value;
+    }
+    todos.push(todo);
+    $("tName").value = "";
+    $("tDate").value = ""; $("tFrom").value = ""; $("tTo").value = "";
+    $("tYearly").value = ""; $("tUntil").value = "";
+    selectedWdays = [];
+    $("wdaysPick").querySelectorAll(".wday").forEach(b=>b.setAttribute("aria-pressed","false"));
+    setAddKind("none");
+    saveTodos();
+  };
+
+  $("vList").onclick = ()=>{ todoView = "list"; renderTodos(); };
+  $("vCal").onclick  = ()=>{ todoView = "cal"; renderTodos(); scrollToMonth(calFocus || todayStr()); };
+  $("calToday").onclick = ()=>{ calFocus = todayStr(); renderTodos(); scrollToMonth(calFocus); };
+
+  function jumpToAdd(dateVal){
+    if(dateVal !== undefined){ setAddKind("date"); $("tDate").value = dateVal; }
+    $("tName").focus();
+    $("tName").scrollIntoView({ behavior:"smooth", block:"center" });
+  }
+
+  function todoRow(t){
+    const { late, soon } = todoLateSoon(t);
+    const label = todoDateLabel(t);
+    return `<div class="todo ${t.done?'done':''}">
+      <button class="chk" data-chk="${t.id}">${t.done?"✓":""}</button>
+      <span class="tt">${esc(t.text)}</span>
+      ${label ? `<span class="td ${soon?'soon':''}">${late?T.todoLatePrefix:""}${label}</span>` : ""}
+      <button class="x" data-tdel="${t.id}" aria-label="${T.delAria}">×</button>
+    </div>`;
+  }
+  function bindTodoRows(){
+    document.querySelectorAll("[data-chk]").forEach(b=>{
+      b.onclick = ()=>{ const t = todos.find(x=>x.id === b.dataset.chk); if(t){ t.done = !t.done; saveTodos(); } };
+    });
+    document.querySelectorAll("[data-tdel]").forEach(b=>{
+      b.onclick = ()=>{ todos = todos.filter(x=>x.id !== b.dataset.tdel); saveTodos(); };
+    });
+    document.querySelectorAll("[data-pickdate]").forEach(tr=>{
+      tr.onclick = ()=> jumpToAdd(tr.dataset.pickdate);
+    });
+  }
+
+  function renderTodos(){
+    $("vList").setAttribute("aria-pressed", todoView === "list");
+    $("vCal").setAttribute("aria-pressed",  todoView === "cal");
+    $("listView").style.display = todoView === "list" ? "" : "none";
+    $("calView").style.display  = todoView === "cal"  ? "" : "none";
+    const dated = todos.filter(t=>t.kind !== "none")
+      .map(t=>({ t, key: nextOccurrence(t) || "9999-99-99" }))
+      .sort((a,b)=> a.key.localeCompare(b.key) || (a.t.done - b.t.done))
+      .map(x=>x.t);
+    const someday = todos.filter(t=>t.kind === "none");
+    $("todoDated").innerHTML = dated.length ? dated.map(todoRow).join("") : `<p class="todoEmpty">${T.todoDatedEmpty}</p>`;
+    $("todoSomeday").innerHTML = someday.length ? someday.map(todoRow).join("") : `<p class="todoEmpty">${T.todoSomedayEmpty}</p>`;
+    if(todoView === "cal") drawCalendar();
+    bindTodoRows();
+  }
+
+  function calRange(){
+    const t = new Date();
+    let lo = new Date(t.getFullYear(), t.getMonth()-2, 1);
+    let hi = new Date(t.getFullYear(), t.getMonth()+12, 1);
+    const marks = [];
+    for(const x of todos){
+      if(x.kind === "date") marks.push(x.date);
+      else if(x.kind === "range"){ marks.push(x.dateFrom); marks.push(x.dateTo); }
+      else if(x.kind === "weekly" && x.until) marks.push(x.until);
+      else if(x.kind === "yearly" && x.until) marks.push(x.until);
+    }
+    if(calFocus) marks.push(calFocus);
+    for(const s of marks){
+      const d = parseYMD(s), m = new Date(d.getFullYear(), d.getMonth(), 1);
+      if(m < lo) lo = m;
+      if(m > hi) hi = m;
+    }
+    return [lo, hi];
+  }
+
+  function drawCalendar(){
+    const [lo, hi] = calRange();
+    const today = todayStr();
+    const todayYM = today.slice(0,7);
+    let html = "";
+    const cur = new Date(lo);
+    while(cur <= hi){
+      const y = cur.getFullYear(), m = cur.getMonth();
+      const ym = `${y}-${pad(m+1)}`;
+      const last = new Date(y, m+1, 0).getDate();
+      const rows = [];
+      for(let dn=1; dn<=last; dn++){
+        const ds = `${y}-${pad(m+1)}-${pad(dn)}`;
+        const list = todos.filter(t=>t.kind!=="none" && occursOn(t, ds));
+        if(list.length) rows.push({ ds, dn, list });
+      }
+      const isThisMon = ym === todayYM;
+      if(isThisMon && !rows.some(r=>r.ds===today)){
+        const dn = Number(today.slice(8,10));
+        const idx = rows.findIndex(r => r.dn > dn);
+        const row = { ds: today, dn, list: [] };
+        if(idx === -1) rows.push(row); else rows.splice(idx, 0, row);
+      }
+      const body = rows.length
+        ? rows.map(r=>{
+            const d = parseYMD(r.ds);
+            const cls = ["", r.ds===today?"today":"", r.ds===calFocus?"focus":""].join(" ").trim();
+            const its = r.list.length
+              ? r.list.map(t=>{
+                  const late = !t.done && r.ds < today;
+                  return `<span class="it ${t.done?'done':''} ${late?'late':''}">${esc(t.text)}</span>`;
+                }).join("")
+              : `<span class="none">${r.ds===today?T.calNoneToday:T.calNone}</span>`;
+            return `<tr class="${cls}" data-pickdate="${r.ds}"><td class="cd">${d.getMonth()+1}/${r.dn}(${WDN[d.getDay()]})</td><td class="ce">${its}</td></tr>`;
+          }).join("")
+        : "";
+      html += `<div class="mon" id="m-${ym}">
+        <div class="monTtl ${isThisMon?'thisMon':''}"><span class="tag">${T.calMonthLabelFmt(y, m+1)}</span></div>
+        ${rows.length ? `<table class="calTbl"><tbody>${body}</tbody></table>` : `<p class="calMonEmpty">${T.calMonEmpty}</p>`}
+      </div>`;
+      cur.setMonth(cur.getMonth()+1);
+    }
+    $("calScroll").innerHTML = html;
+  }
+
+  function scrollToMonth(ds){
+    const el = document.getElementById("m-" + ds.slice(0,7));
+    const box = $("calScroll");
+    if(el && box) box.scrollTop = Math.max(0, el.offsetTop - box.offsetTop - 4);
+  }
+
+  document.querySelectorAll(".tab").forEach(btn=>{
+    btn.onclick = ()=>{
+      document.querySelectorAll(".tab").forEach(b=>b.setAttribute("aria-pressed", String(b===btn)));
+      document.querySelectorAll(".page").forEach(p=> p.classList.toggle("active", p.id === "page-" + btn.dataset.page));
+      window.scrollTo({ top:0, behavior:"instant" });
+    };
+  });
+
+  const FISH = {"1": ["マハゼ", "ウグイ", "モツゴ", "オイカワ", "ブルーギル", "ボラ", "サッパ", "コノシロ", "スズメダイ", "ネンブツダイ", "クサフグ", "ヒイラギ", "ゴンズイ", "アイゴ", "カワムツ", "タナゴ", "ドジョウ", "ヌマチチブ"], "2": ["アジ", "サバ", "マイワシ", "カサゴ", "メバル", "カワハギ", "シロギス", "マコガレイ", "クロソイ", "ムラソイ", "マアナゴ", "タチウオ", "ホウボウ", "マエソ", "ニジマス", "ヤマメ", "ギンブナ", "コイ", "ナマズ", "テナガエビ", "メジナ", "ウミタナゴ", "サヨリ", "カマス"], "3": ["イサキ", "アイナメ", "クロダイ", "キビレ", "マゴチ", "ヒラメ", "サワラ", "シイラ", "ハタハタ", "アオリイカ", "コウイカ", "ヤリイカ", "マダコ", "タカベ", "ウマヅラハギ", "アマゴ", "イワナ", "オショロコマ", "ワカサギ", "メゴチ", "イシモチ", "シログチ", "ハナダイ"], "4": ["マダイ", "ブリ", "ワラサ", "カンパチ", "ヒラマサ", "スズキ", "ヒラスズキ", "マハタ", "キジハタ", "オオモンハタ", "アカハタ", "メダイ", "マトウダイ", "オニカサゴ", "イシダイ", "イシガキダイ", "シマアジ", "サクラマス", "サツキマス", "ライギョ", "ブラックバス", "アカムツ", "クロムツ"], "5": ["クエ", "アカアマダイ", "シロアマダイ", "キンメダイ", "キチジ", "アラ", "ハマフエフキ", "ロウニンアジ", "カスミアジ", "バラハタ", "スジアラ", "アメマス", "ヒメマス", "ビワマス", "マツカワ", "ホシガレイ", "オヒョウ", "アコウダイ", "ムツ", "ソウダガツオ", "カツオ", "マゴイ", "レンギョ"], "6": ["クロマグロ", "ミナミマグロ", "キハダマグロ", "メバチマグロ", "ビンナガマグロ", "クロカジキ", "シロカジキ", "バショウカジキ", "メカジキ", "タマカイ", "イトウ", "アカマンボウ", "マンボウ", "ヨシキリザメ", "アオザメ"]};
+  const FISH_TOTAL = Object.values(FISH).reduce((s,v)=>s+v.length,0);
+  const WORMS = ["ゴカイ","イソメ","アオイソメ","ジャリメ","オキアミ","エビ","カニ","イカタン","ミミズ","ブドウ虫","サシ","練りエサ","カラーワーム","シャッドテール","グラブ","ストレート","クローワーム","シュリンプ","スイムベイト","メタルジグ","タイラバ","インチク","バイブレーション","ビッグベイト"];
+  // 魚・ワームの内部データ(FISH_LOOK/lureSVGのキーや保存データ)は日本語名のままにして、
+  // 表示だけを英語話者向けに切り替える。既存端末に保存済みのデータ(釣った魚の記録など)が
+  // 日本語名で入っているため、キー自体は変えない設計にしている。
+  const FISH_NAME_EN = {
+    "マハゼ":"Goby","ウグイ":"Japanese Dace","モツゴ":"Topmouth Gudgeon","オイカワ":"Pale Chub","ブルーギル":"Bluegill","ボラ":"Mullet","サッパ":"Sardinella","コノシロ":"Gizzard Shad","スズメダイ":"Damselfish","ネンブツダイ":"Cardinalfish","クサフグ":"Grass Puffer","ヒイラギ":"Ponyfish","ゴンズイ":"Striped Eel Catfish","アイゴ":"Rabbitfish","カワムツ":"Dark Chub","タナゴ":"Bitterling","ドジョウ":"Pond Loach","ヌマチチブ":"Trident Goby",
+    "アジ":"Jack Mackerel","サバ":"Mackerel","マイワシ":"Sardine","カサゴ":"Rockfish","メバル":"Japanese Rockfish","カワハギ":"Filefish","シロギス":"Whiting","マコガレイ":"Marbled Flounder","クロソイ":"Black Rockfish","ムラソイ":"Spotted Rockfish","マアナゴ":"Conger Eel","タチウオ":"Hairtail","ホウボウ":"Searobin","マエソ":"Lizardfish","ニジマス":"Rainbow Trout","ヤマメ":"Yamame Trout","ギンブナ":"Crucian Carp","コイ":"Carp","ナマズ":"Catfish","テナガエビ":"Freshwater Shrimp","メジナ":"Blackfish","ウミタナゴ":"Surfperch","サヨリ":"Halfbeak","カマス":"Barracuda",
+    "イサキ":"Grunt","アイナメ":"Greenling","クロダイ":"Black Seabream","キビレ":"Yellowfin Seabream","マゴチ":"Flathead","ヒラメ":"Flounder","サワラ":"Spanish Mackerel","シイラ":"Mahi-mahi","ハタハタ":"Sandfish","アオリイカ":"Reef Squid","コウイカ":"Cuttlefish","ヤリイカ":"Spear Squid","マダコ":"Octopus","タカベ":"Butterfish","ウマヅラハギ":"Black Scraper","アマゴ":"Amago Trout","イワナ":"Char","オショロコマ":"Dolly Varden","ワカサギ":"Smelt","メゴチ":"Flathead Goby","イシモチ":"Croaker","シログチ":"White Croaker","ハナダイ":"Anthias",
+    "マダイ":"Red Seabream","ブリ":"Amberjack","ワラサ":"Young Amberjack","カンパチ":"Greater Amberjack","ヒラマサ":"Yellowtail Amberjack","スズキ":"Seabass","ヒラスズキ":"Blackfin Seabass","マハタ":"Grouper","キジハタ":"Redspotted Grouper","オオモンハタ":"Areolate Grouper","アカハタ":"Blacktip Grouper","メダイ":"Japanese Butterfish","マトウダイ":"John Dory","オニカサゴ":"Devil Stinger","イシダイ":"Knifejaw","イシガキダイ":"Spotted Knifejaw","シマアジ":"Striped Jack","サクラマス":"Cherry Salmon","サツキマス":"Satsuki Trout","ライギョ":"Snakehead","ブラックバス":"Largemouth Bass","アカムツ":"Blackthroat Seaperch","クロムツ":"Gnomefish",
+    "クエ":"Longtooth Grouper","アカアマダイ":"Red Tilefish","シロアマダイ":"White Tilefish","キンメダイ":"Alfonsino","キチジ":"Kichiji Rockfish","アラ":"Saw-edged Perch","ハマフエフキ":"Emperor Bream","ロウニンアジ":"Giant Trevally","カスミアジ":"Bluefin Trevally","バラハタ":"Lyretail Grouper","スジアラ":"Coral Grouper","アメマス":"White-spotted Char","ヒメマス":"Kokanee Salmon","ビワマス":"Biwa Trout","マツカワ":"Barfin Flounder","ホシガレイ":"Spotted Halibut","オヒョウ":"Halibut","アコウダイ":"Red Rockfish","ムツ":"Bluefish","ソウダガツオ":"Frigate Mackerel","カツオ":"Skipjack Tuna","マゴイ":"Koi","レンギョ":"Silver Carp",
+    "クロマグロ":"Bluefin Tuna","ミナミマグロ":"Southern Bluefin Tuna","キハダマグロ":"Yellowfin Tuna","メバチマグロ":"Bigeye Tuna","ビンナガマグロ":"Albacore Tuna","クロカジキ":"Blue Marlin","シロカジキ":"Black Marlin","バショウカジキ":"Sailfish","メカジキ":"Swordfish","タマカイ":"Giant Grouper","イトウ":"Sakhalin Taimen","アカマンボウ":"Opah","マンボウ":"Ocean Sunfish","ヨシキリザメ":"Blue Shark","アオザメ":"Mako Shark"
+  };
+  const WORM_NAME_EN = {
+    "ゴカイ":"Sandworm","イソメ":"Bloodworm","アオイソメ":"Green Nereid","ジャリメ":"Small Sandworm","オキアミ":"Krill","エビ":"Shrimp","カニ":"Crab","イカタン":"Squid Strip","ミミズ":"Earthworm","ブドウ虫":"Waxworm","サシ":"Maggot","練りエサ":"Dough Bait","カラーワーム":"Color Worm","シャッドテール":"Shad Tail","グラブ":"Grub","ストレート":"Straight Worm","クローワーム":"Claw Worm","シュリンプ":"Shrimp Lure","スイムベイト":"Swimbait","メタルジグ":"Metal Jig","タイラバ":"Tai Jig","インチク":"Inchiku Jig","バイブレーション":"Vibration Lure","ビッグベイト":"Big Bait",
+    "ためし釣り":"Trial Cast"
+  };
+  const fname = n => LANG === "en" ? (FISH_NAME_EN[n] || n) : n;
+  const wname = n => LANG === "en" ? (WORM_NAME_EN[n] || n) : n;
+  const rname = r => T["r"+(r-1)+"n"];
+  const wormOf = h => h===0
+    ? { hours:0, name:"ためし釣り", yen:0, ms:10000 }
+    : { hours:h, name:WORMS[h-1], yen:h*1000, ms:h*3600000 };
+
+  const fstore = {
+    load(){ try{ const v=localStorage.getItem("tsuri"); return v?JSON.parse(v):null; }catch(e){ return null; } },
+    save(v){ try{ localStorage.setItem("tsuri",JSON.stringify(v)); }catch(e){} }
+  };
+  let creel = fstore.load() || [];
+  let wormH = 0;
+  let cast = null; // { hours, ms, yen, name, startedAt, sessionId }
+  const PULL_WINDOW = 10000;
+  const canPull = () => cast && (Date.now() - cast.startedAt) < PULL_WINDOW;
+
+  // ── Stripe連携(Forfeit型: 失敗したときだけ課金) ─────────
+  // 事前に課金はしない。開始時にサーバーへセッションを作ってもらい、
+  // 成功したら/success、途中で画面を離れたら/failをサーバーに知らせる。
+  // /failはアプリが閉じられる瞬間に呼ばれることが多いため、確実性を優先して
+  // navigator.sendBeacon を使う(通常のfetchは画面が隠れた直後に打ち切られることがある)。
+  const deviceId = (function(){
+    try{
+      let id = localStorage.getItem("tsuriDeviceId");
+      if(!id){ id = (crypto.randomUUID ? crypto.randomUUID() : "d_"+Date.now()+"_"+Math.random().toString(36).slice(2)); localStorage.setItem("tsuriDeviceId", id); }
+      return id;
+    }catch(e){ return "d_fallback"; }
+  })();
+  async function api(path, body){
+    const res = await fetch(window.TSURI_API + path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ deviceId, ...body })
+    });
+    const data = await res.json().catch(()=>({}));
+    if(!res.ok){ const err = new Error(data.error || "request_failed"); err.data = data; throw err; }
+    return data;
+  }
+  // iOSのWKWebView(Capacitorアプリ内ブラウザ)は、アプリがバックグラウンドに回った瞬間、
+  // OSからの猶予時間をもらってもJavaScript自体の実行が止まってしまうことがあり、
+  // 「画面を離れた瞬間に」サーバーへ通信を完走させるのは信頼できない、と判明した。
+  // そこで方針を変更: バックグラウンド中は通信を試みず、まず端末のlocalStorageに
+  // 「まだサーバーに報告できていない失敗」を記録するだけにする(これは同期処理で確実に効く)。
+  // 実際にサーバーへ /fail を送るのは、アプリが次にフォアグラウンドに戻ってきたとき
+  // (visibilitychangeでvisibleになったとき、またはアプリ起動直後)に行う。
+  // これなら通信のタイミングは常に「アプリがちゃんと動いている時」になるので確実。
+  const PENDING_FAIL_KEY = "tsuriPendingFail";
+  function markPendingFail(sessionId){
+    try{ localStorage.setItem(PENDING_FAIL_KEY, JSON.stringify({ sessionId, deviceId, at: Date.now() })); }catch(e){}
+  }
+  function clearPendingFail(){
+    try{ localStorage.removeItem(PENDING_FAIL_KEY); }catch(e){}
+  }
+  async function flushPendingFail(){
+    let rec = null;
+    try{ rec = JSON.parse(localStorage.getItem(PENDING_FAIL_KEY) || "null"); }catch(e){}
+    console.log("[tsuri] flushPendingFail check. pending record:", rec);
+    if(!rec || !rec.sessionId) return;
+    try{
+      const res = await fetch(window.TSURI_API + `/api/sessions/${rec.sessionId}/fail`, {
+        method:"POST", headers:{"Content-Type":"application/json"},
+        body: JSON.stringify({ deviceId: rec.deviceId || deviceId })
+      });
+      console.log("[tsuri] flushPendingFail fetch status:", res.status);
+      clearPendingFail();
+    }catch(e){
+      // 通信に失敗した場合は記録を残しておき、次にアプリを開いた時にもう一度試す。
+      console.warn("[tsuri] flushPendingFail failed, will retry next time", e);
+    }
+  }
+  function beaconFail(sessionId){
+    // まず記録を残す。これが本当のよりどころで、後述のsendBeacon/fetchが実際に
+    // 届いたかどうかはここでは分からない(sendBeaconのtrueは「送信を試みた」という
+    // 意味でしかなく、本当に相手に届いたことは保証しない)ため、
+    // ここでは絶対にclearPendingFail()を呼ばない。記録を消すのは、flushPendingFail()が
+    // 本物のレスポンス(fetchの成功)を受け取った時だけにする。
+    markPendingFail(sessionId);
+    try{
+      const blob = new Blob([JSON.stringify({ deviceId })], { type: "application/json" });
+      navigator.sendBeacon && navigator.sendBeacon(window.TSURI_API + `/api/sessions/${sessionId}/fail`, blob);
+    }catch(e){}
+    fetch(window.TSURI_API + `/api/sessions/${sessionId}/fail`, {
+      method:"POST", keepalive:true, headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({ deviceId })
+    }).catch(()=>{});
+    // ↑がバックグラウンド中に完走しなかった場合でも、markPendingFail() で残した記録により
+    // 次にアプリがフォアグラウンドに戻った瞬間(下のflushPendingFail呼び出し)で確実に送られる。
+  }
+  document.addEventListener("visibilitychange", ()=>{
+    if(document.visibilityState === "visible") flushPendingFail();
+  });
+  flushPendingFail(); // アプリ起動直後(前回強制終了された場合の取りこぼし)にも一応チェックする
+  let hasPaymentMethod = false;
+  function updateChangeCardBtn(){
+    $("changeCardBtn").style.display = hasPaymentMethod ? "block" : "none";
+  }
+  (async function initPayment(){
+    try{
+      const r = await api("/api/customers", {});
+      hasPaymentMethod = !!r.hasPaymentMethod;
+      updateChangeCardBtn();
+    }catch(e){ console.warn("customer init failed", e); }
+  })();
+  let stripeClient = null, cardElement = null, payModalMode = "register";
+  let stripeLoadPromise = null;
+  let publishableKeyPromise = null;
+  function loadStripeScript(){
+    if(window.Stripe) return Promise.resolve();
+    if(stripeLoadPromise) return stripeLoadPromise;
+    stripeLoadPromise = new Promise((resolve, reject)=>{
+      const s = document.createElement("script");
+      s.src = "https://js.stripe.com/v3/";
+      s.onload = resolve;
+      s.onerror = ()=> reject(new Error("stripe script load failed"));
+      document.head.appendChild(s);
+    });
+    return stripeLoadPromise;
+  }
+  // Stripeの公開可能キーはサーバーの /api/config から取得する(ハードコードしない)。
+  // テスト/本番の切り替えはRenderの環境変数だけで完結させるため。
+  function loadPublishableKey(){
+    if(publishableKeyPromise) return publishableKeyPromise;
+    publishableKeyPromise = fetch(window.TSURI_API + "/api/config")
+      .then(r => r.json())
+      .then(d => d.stripePublishableKey || "")
+      .catch(e => { console.warn("config fetch failed", e); return ""; });
+    return publishableKeyPromise;
+  }
+  async function getStripe(){
+    if(!stripeClient){
+      const [_, publishableKey] = await Promise.all([
+        loadStripeScript().catch(e => { console.warn("stripe load failed", e); }),
+        loadPublishableKey()
+      ]);
+      if(window.Stripe && publishableKey) stripeClient = window.Stripe(publishableKey);
+    }
+    return stripeClient;
+  }
+  async function openPayModal(mode){
+    payModalMode = mode === "change" ? "change" : "register";
+    $("payModal").style.display = "flex";
+    $("payWarn").textContent = "";
+    const stripe = await getStripe();
+    if($("payModal").style.display === "none") return; // 読み込み中に閉じられた
+    if(!stripe){ $("payWarn").textContent = T.payNotReady; return; }
+    const elements = stripe.elements();
+    // フォームの文字サイズが16px未満だとiOSが入力時に画面を自動でズームしてしまうため、明示的に16px以上を指定
+    // 海外展開も見据え、郵便番号(AVS)欄はそのまま残す
+    cardElement = elements.create("card", {
+      style: { base: { fontSize: "16px", fontFamily: "system-ui, sans-serif" } }
+    });
+    $("cardElement").innerHTML = "";
+    cardElement.mount("#cardElement");
+  }
+  function closePayModal(){ $("payModal").style.display = "none"; }
+  $("payCancelBtn").onclick = closePayModal;
+  $("changeCardBtn").onclick = ()=>{ if(!isFishing()) openPayModal("change"); };
+  $("payConfirmBtn").onclick = async ()=>{
+    $("payWarn").textContent = "";
+    const stripe = await getStripe();
+    if(!stripe || !cardElement) return;
+    $("payConfirmBtn").disabled = true;
+    try{
+      const { clientSecret } = await api("/api/setup-intent", {});
+      const result = await stripe.confirmCardSetup(clientSecret, { payment_method: { card: cardElement } });
+      if(result.error){ $("payWarn").textContent = result.error.message || T.cardRegisterFailedGeneric; return; }
+      hasPaymentMethod = true;
+      updateChangeCardBtn();
+      closePayModal();
+      if(payModalMode === "change"){
+        $("accountStatus").textContent = T.cardChanged;
+      } else {
+        $("fishNote").textContent = T.cardRegistered;
+      }
+    }catch(e){
+      $("payWarn").textContent = T.cardRegisterFailed;
+    }finally{
+      $("payConfirmBtn").disabled = false;
+    }
+  };
+
+  function drawWorms(){
+    $("wormPick").innerHTML = Array.from({length:25},(_,i)=>{
+      const w = wormOf(i);
+      return `<button class="worm" data-h="${w.hours}" aria-pressed="${wormH===w.hours}" ${cast?"disabled":""}>
+        <svg class="wimg" viewBox="-22 -20 44 44">${lureSVG(w.name)}</svg>
+        <span class="wn">${wname(w.name)}</span>
+        <span class="wy">${w.yen ? "¥"+w.yen.toLocaleString() : T.trialLabel}</span>
+        <span class="wh">${w.hours ? T.hoursUnit(w.hours) : T.tenSecLabel}</span>
+      </button>`;
+    }).join("");
+    $("wormPick").querySelectorAll(".worm").forEach(b=>{
+      b.onclick = ()=>{ if(cast) return; wormH = +b.dataset.h; drawWorms(); drawPond(); };
+    });
+  }
+
+  function pickFish(hours){
+    hours = Math.max(0.2, hours);
+    const w = { 1: Math.max(1, 40 - hours*1.6), 2: 30, 3: 14 + hours*0.5, 4: 6 + hours*0.8, 5: 1.2+ hours*0.6, 6: 0.15 + hours*0.22 };
+    const total = Object.values(w).reduce((a,b)=>a+b,0);
+    let r = Math.random()*total;
+    for(const k of [1,2,3,4,5,6]){
+      r -= w[k];
+      if(r <= 0){ const list = FISH[k]; return { name: list[Math.floor(Math.random()*list.length)], rarity: k }; }
+    }
+    return { name: FISH[1][0], rarity: 1 };
+  }
+
+  const FISH_LOOK = {
+    "マハゼ":["slim","#8A7A5C"],"ウグイ":["slim","#7F8C9B"],"モツゴ":["slim","#9AA6B2"],
+    "オイカワ":["slim","#8FB8D8"],"ブルーギル":["oval","#5C7A5C"],"ボラ":["torpedo","#8C99A8"],
+    "サッパ":["slim","#A9BCC9"],"コノシロ":["slim","#9FB4C4"],"スズメダイ":["oval","#4A5568"],
+    "ネンブツダイ":["oval","#D98C7A"],"クサフグ":["round","#7C8B6B"],"ヒイラギ":["oval","#B8C4CE"],
+    "ゴンズイ":["slim","#5A4632"],"アイゴ":["oval","#8A9464"],"カワムツ":["slim","#7E8B99"],
+    "タナゴ":["oval","#9FB8C9"],"ドジョウ":["slim","#6B5B45"],"ヌマチチブ":["slim","#5F5648"],
+    "アジ":["torpedo","#8FA6B8"],"サバ":["torpedo","#5A7A94"],"マイワシ":["slim","#93A9BC"],
+    "カサゴ":["oval","#A85C4A"],"メバル":["oval","#6B5A6E"],"カワハギ":["oval","#B0A87E"],
+    "シロギス":["slim","#D6C9A8"],"マコガレイ":["flat","#7A6B52"],"クロソイ":["oval","#4A4450"],
+    "ムラソイ":["oval","#5C4A42"],"マアナゴ":["slim","#6E6152"],"タチウオ":["slim","#C9CCD1"],
+    "ホウボウ":["oval","#C4604A"],"マエソ":["slim","#9E8C6B"],"ニジマス":["torpedo","#7E9BA8"],
+    "ヤマメ":["torpedo","#8A9683"],"ギンブナ":["oval","#8C8262"],"コイ":["oval","#7A6446"],
+    "ナマズ":["slim","#5E5340"],"テナガエビ":["slim","#7A6E5C"],"メジナ":["oval","#4F5A55"],
+    "ウミタナゴ":["oval","#9BAAB8"],"サヨリ":["slim","#AFC4D2"],"カマス":["slim","#9AA8B4"],
+    "イサキ":["oval","#7E8C99"],"アイナメ":["slim","#7A6B4A"],"クロダイ":["oval","#5C6068"],
+    "キビレ":["oval","#8A8A6E"],"マゴチ":["flat","#8C7A5C"],"ヒラメ":["flat","#6E6250"],
+    "サワラ":["torpedo","#6E8CA0"],"シイラ":["torpedo","#C9B23E"],"ハタハタ":["slim","#B8A88C"],
+    "アオリイカ":["squid","#C4A9B8"],"コウイカ":["squid","#B8A48C"],"ヤリイカ":["squid","#C9B8A4"],
+    "マダコ":["squid","#A0756B"],"タカベ":["oval","#8CA84A"],"ウマヅラハギ":["oval","#9EA88C"],
+    "アマゴ":["torpedo","#94856E"],"イワナ":["torpedo","#6E6450"],"オショロコマ":["torpedo","#7A8470"],
+    "ワカサギ":["slim","#B4C4CE"],"メゴチ":["flat","#9E8C6B"],"イシモチ":["oval","#B4AC94"],
+    "シログチ":["oval","#BCB49C"],"ハナダイ":["oval","#D98CA0"],
+    "マダイ":["oval","#D98C94"],"ブリ":["torpedo","#7E94A4"],"ワラサ":["torpedo","#84A0AE"],
+    "カンパチ":["torpedo","#B8A46E"],"ヒラマサ":["torpedo","#7E9E94"],"スズキ":["torpedo","#94A4B0"],
+    "ヒラスズキ":["torpedo","#9EAEB8"],"マハタ":["oval","#7A6E5C"],"キジハタ":["oval","#A87A4A"],
+    "オオモンハタ":["oval","#8C7A5C"],"アカハタ":["oval","#C46B4A"],"メダイ":["oval","#6E7A88"],
+    "マトウダイ":["oval","#B4A88C"],"オニカサゴ":["oval","#B0503C"],"イシダイ":["oval","#6E747E"],
+    "イシガキダイ":["oval","#8C8878"],"シマアジ":["oval","#B4C0C9"],"サクラマス":["torpedo","#A88C94"],
+    "サツキマス":["torpedo","#9E8C84"],"ライギョ":["slim","#5A6B4A"],"ブラックバス":["oval","#5C6B4A"],
+    "アカムツ":["oval","#C4503C"],"クロムツ":["oval","#4A4A54"],
+    "クエ":["oval","#6B6050"],"アカアマダイ":["oval","#D9846E"],"シロアマダイ":["oval","#D6C4B0"],
+    "キンメダイ":["oval","#D64A4A"],"キチジ":["oval","#D95C3C"],"アラ":["oval","#7E7466"],
+    "ハマフエフキ":["oval","#8C8272"],"ロウニンアジ":["torpedo","#9EAAB4"],"カスミアジ":["torpedo","#5C7A9E"],
+    "バラハタ":["oval","#D9604A"],"スジアラ":["oval","#C4503C"],"アメマス":["torpedo","#7E8478"],
+    "ヒメマス":["torpedo","#B06B6B"],"ビワマス":["torpedo","#8C8478"],"マツカワ":["flat","#8C7A5C"],
+    "ホシガレイ":["flat","#6E6452"],"オヒョウ":["flat","#5E5A50"],"アコウダイ":["oval","#C4503C"],
+    "ムツ":["oval","#54545E"],"ソウダガツオ":["torpedo","#5A7A94"],"カツオ":["torpedo","#546E8C"],
+    "マゴイ":["oval","#6E5C42"],"レンギョ":["torpedo","#94A0AC"],
+    "クロマグロ":["torpedo","#3C5470"],"ミナミマグロ":["torpedo","#42566E"],"キハダマグロ":["torpedo","#C9A83E"],
+    "メバチマグロ":["torpedo","#4A6480"],"ビンナガマグロ":["torpedo","#5A7088"],"クロカジキ":["marlin","#3C4E6B"],
+    "シロカジキ":["marlin","#7E8C9E"],"バショウカジキ":["marlin","#4A6E9E"],"メカジキ":["marlin","#54606E"],
+    "タマカイ":["oval","#6B6452"],"イトウ":["torpedo","#7A7060"],"アカマンボウ":["round","#C4504A"],
+    "マンボウ":["round","#8C94A0"],"ヨシキリザメ":["shark","#5C7494"],"アオザメ":["shark","#4A6480"]
+  };
+  const PATTERN = {
+    "オイカワ":"bars","カワムツ":"bars","ヤマメ":"parr","アマゴ":"parr","サクラマス":"parr",
+    "サツキマス":"parr","ビワマス":"parr","イワナ":"spots","オショロコマ":"spots","アメマス":"spots",
+    "ニジマス":"spots","ヒメマス":"spots","イトウ":"spots","マダイ":"spots","ハナダイ":"spots",
+    "サバ":"waves","ソウダガツオ":"waves","マイワシ":"dots","コノシロ":"dots",
+    "イシダイ":"stripes","イシガキダイ":"mesh","シマアジ":"bars","タカベ":"line",
+    "クロダイ":"bars","キビレ":"bars","メジナ":"line","ブルーギル":"bars","ブラックバス":"line",
+    "カツオ":"lines","キハダマグロ":"line","クロマグロ":"line","メバチマグロ":"line",
+    "アオリイカ":"dots","コウイカ":"waves",
+    "ヒラメ":"spots","マコガレイ":"spots","マツカワ":"spots","ホシガレイ":"spots","オヒョウ":"spots",
+    "キジハタ":"spots","アカハタ":"spots","オオモンハタ":"spots","マハタ":"bars","クエ":"bars",
+    "タマカイ":"spots","スジアラ":"dots","バラハタ":"dots","カサゴ":"spots","オニカサゴ":"spots",
+    "クサフグ":"dots","ホウボウ":"spots","マトウダイ":"eye",
+    "バショウカジキ":"line","クロカジキ":"bars","シロカジキ":"line"
+  };
+  function patternOf(name, col){
+    const kind = PATTERN[name];
+    if(!kind) return "";
+    const dk = shade(col,-40), lt = shade(col,45);
+    switch(kind){
+      case "bars": return [22,32,42,52,62].map(x=>`<path d="M${x} 13 q2 17 0 34" stroke="${dk}" stroke-width="3.5" opacity=".38" fill="none"/>`).join("");
+      case "stripes": return [26,40,54,68].map(x=>`<path d="M${x} 10 q2 20 0 40" stroke="${dk}" stroke-width="6" opacity=".5" fill="none"/>`).join("");
+      case "parr": return [24,36,48,60].map(x=>`<ellipse cx="${x}" cy="28" rx="5" ry="8" fill="${dk}" opacity=".34"/>`).join("");
+      case "spots": return [[26,22],[36,34],[46,20],[54,36],[64,26],[32,42],[58,16],[44,30]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="2.6" fill="${dk}" opacity=".45"/>`).join("");
+      case "dots": return [[24,26],[34,22],[44,30],[54,24],[62,32],[30,36],[50,38],[68,26]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="1.7" fill="${lt}" opacity=".65"/>`).join("");
+      case "waves": return [16,20,24].map((y,i)=>`<path d="M18 ${y} q10 -5 20 0 t20 0 t20 0" stroke="${dk}" stroke-width="2" fill="none" opacity="${.4-i*.08}"/>`).join("");
+      case "line": return `<path d="M18 30 q26 -3 58 -2" stroke="${lt}" stroke-width="2.4" fill="none" opacity=".6"/>`;
+      case "lines": return [30,36,42].map(y=>`<path d="M22 ${y} q24 2 48 0" stroke="${dk}" stroke-width="1.8" fill="none" opacity=".45"/>`).join("");
+      case "mesh": return [[26,22],[36,22],[46,22],[56,22],[31,30],[41,30],[51,30],[26,38],[36,38],[46,38],[56,38]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="2.2" fill="${dk}" opacity=".4"/>`).join("");
+      case "eye": return `<circle cx="44" cy="28" r="7" fill="none" stroke="${dk}" stroke-width="2.4" opacity=".55"/><circle cx="44" cy="28" r="2.6" fill="${dk}" opacity=".4"/>`;
+      default: return "";
+    }
+  }
+
+  function fishSVG(name, w, h){
+    const look = FISH_LOOK[name] || ["oval","#8C99A8"];
+    const [form, col] = look;
+    const back = shade(col,-38), dark = shade(col,-22), light = shade(col,30), pale = shade(col,58);
+    const uid = "f" + Math.abs(hashOf(name+form)) % 100000;
+    const OUT = {
+      slim:    "M84 30 C78 22 60 16 40 17 C24 18 14 23 10 30 C14 37 24 42 40 43 C60 44 78 38 84 30 Z",
+      oval:    "M86 30 C80 17 62 9 44 9 C24 9 10 18 6 30 C10 42 24 51 44 51 C62 51 80 43 86 30 Z",
+      round:   "M84 30 C82 15 66 5 46 5 C24 5 8 16 8 30 C8 44 24 55 46 55 C66 55 82 45 84 30 Z",
+      torpedo: "M88 30 C82 19 64 12 44 12 C24 12 10 19 6 30 C10 41 24 48 44 48 C64 48 82 41 88 30 Z",
+      flat:    "M86 30 C80 14 60 6 42 8 C22 10 8 19 6 30 C8 41 22 50 42 52 C60 54 80 46 86 30 Z",
+      marlin:  "M84 30 C78 20 60 14 42 15 C24 16 10 21 6 30 C10 39 24 44 42 45 C60 46 78 40 84 30 Z",
+      shark:   "M88 31 C82 21 62 15 42 16 C24 17 10 22 6 30 C10 39 24 45 42 45 C62 45 82 40 88 31 Z"
+    }[form];
+    if(form === "squid"){
+      return `<svg viewBox="0 0 100 60" width="${w}" height="${h}">
+        <defs><linearGradient id="${uid}" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="${light}"/><stop offset="60%" stop-color="${col}"/>
+          <stop offset="100%" stop-color="${dark}"/></linearGradient></defs>
+        <g transform="translate(100,0) scale(-1,1)">
+        <path d="M30 14 L46 4 L62 14 Z" fill="${dark}" opacity=".85"/>
+        <ellipse cx="46" cy="26" rx="17" ry="20" fill="url(#${uid})"/>
+        <ellipse cx="40" cy="20" rx="6" ry="9" fill="${pale}" opacity=".35"/>
+        <path d="M34 44 q3 12 -3 15 M41 46 q1 12 -3 15 M46 46 q0 12 0 15 M51 46 q-1 12 3 15 M58 44 q-3 12 3 15" stroke="${dark}" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+        <path d="M62 43 q10 8 14 3" stroke="${dark}" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+        <circle cx="39" cy="24" r="3.4" fill="#F2F2F5"/><circle cx="39.6" cy="24" r="2.1" fill="#12121A"/>
+        </g>
+      </svg>`;
+    }
+    const tail = {
+      slim: "M10 30 L1 20 Q5 30 1 40 Z", oval: "M8 30 L0 18 Q5 30 0 42 Z",
+      round: "M9 30 L3 22 Q6 30 3 38 Z", torpedo: "M8 30 L0 15 Q6 30 0 45 Z",
+      flat: "M7 30 L1 20 Q4 30 1 40 Z", marlin: "M7 30 L0 13 Q6 30 0 47 Z", shark: "M7 30 L0 12 Q5 28 2 44 Z"
+    }[form];
+    const dorsal = form==="shark" ? '<path d="M46 15 L54 1 L60 16 Z" fill="'+back+'"/>'
+      : form==="flat" ? '<path d="M20 12 q22 -8 44 -2 q-22 4 -44 2 Z" fill="'+dark+'" opacity=".9"/>'
+      : '<path d="M38 12 q14 -9 26 -1 q-14 3 -26 1 Z" fill="'+dark+'" opacity=".9"/>';
+    const anal = '<path d="M40 47 q10 7 20 1 q-10 2 -20 -1 Z" fill="'+dark+'" opacity=".75"/>';
+    const pect = '<path d="M60 33 q10 6 8 13 q-8 -4 -12 -11 Z" fill="'+dark+'" opacity=".8"/>';
+    const bill = form==="marlin" ? '<path d="M84 29 L99 26" stroke="'+dark+'" stroke-width="3" stroke-linecap="round"/>' : "";
+    const gill = '<path d="M72 18 q-5 12 1 23" stroke="'+back+'" stroke-width="1.4" fill="none" opacity=".6"/>';
+    const mouth = '<path d="M85 31 q-4 2 -7 1" stroke="'+back+'" stroke-width="1.6" fill="none" stroke-linecap="round"/>';
+    const eyeX = form==="flat" ? 74 : 78, eyeY = form==="flat" ? 24 : 27;
+    return `<svg viewBox="0 0 100 60" width="${w}" height="${h}">
+      <defs>
+        <linearGradient id="${uid}" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%"  stop-color="${back}"/><stop offset="42%" stop-color="${col}"/>
+          <stop offset="78%" stop-color="${light}"/><stop offset="100%" stop-color="${pale}"/>
+        </linearGradient>
+        <clipPath id="c${uid}"><path d="${OUT}"/></clipPath>
+      </defs>
+      <g transform="translate(100,0) scale(-1,1)">
+      <path d="${tail}" fill="${dark}"/>
+      ${dorsal}${anal}
+      <path d="${OUT}" fill="url(#${uid})"/>
+      <g clip-path="url(#c${uid})">
+        <ellipse cx="46" cy="14" rx="40" ry="10" fill="${back}" opacity=".3"/>
+        <ellipse cx="48" cy="47" rx="36" ry="9" fill="${pale}" opacity=".45"/>
+        ${patternOf(name, col)}
+        <g opacity=".16">${scaleRows(back)}</g>
+        <ellipse cx="52" cy="24" rx="22" ry="5" fill="#FFF" opacity=".22"/>
+      </g>
+      ${pect}${gill}${bill}${mouth}
+      <circle cx="${eyeX}" cy="${eyeY}" r="4" fill="#F7F7FA"/>
+      <circle cx="${eyeX+0.6}" cy="${eyeY}" r="2.4" fill="#12121A"/>
+      <circle cx="${eyeX+1.6}" cy="${eyeY-1.2}" r=".9" fill="#FFF" opacity=".9"/>
+      </g>
+    </svg>`;
+  }
+  function scaleRows(c){
+    let out = "";
+    for(let row=0; row<5; row++){
+      const y = 16 + row*6;
+      for(let col2=0; col2<9; col2++){
+        const x = 18 + col2*7 + (row%2)*3.5;
+        out += `<path d="M${x} ${y} a4 4 0 0 1 7 0" stroke="${c}" stroke-width=".9" fill="none"/>`;
+      }
+    }
+    return out;
+  }
+  function hashOf(s){ let h=0; for(let i=0;i<s.length;i++) h=(h*31+s.charCodeAt(i))|0; return h; }
+  function shade(hex, amt){
+    const n = parseInt(hex.slice(1),16);
+    const c = [(n>>16)&255,(n>>8)&255,n&255].map(v=>Math.max(0,Math.min(255,v+amt)));
+    return "#"+c.map(v=>v.toString(16).padStart(2,"0")).join("");
+  }
+
+  function lureSVG(name){
+    const bait = {
+      "ゴカイ":["worm","#C97A6E"], "イソメ":["worm","#A85C4A"], "アオイソメ":["worm","#6E7A5C"],
+      "ジャリメ":["worm","#C4A088"], "オキアミ":["shrimp","#E8A08C"], "エビ":["shrimp","#E88C7A"],
+      "カニ":["crab","#C4705C"], "イカタン":["strip","#E8DCC9"], "ミミズ":["worm","#B06B5C"],
+      "ブドウ虫":["grub","#E8D9A8"], "サシ":["grub","#F0E4C4"], "練りエサ":["dough","#D9C48C"],
+      "カラーワーム":["worm","#8C6BC4"], "シャッドテール":["soft","#6EA8C4"], "グラブ":["soft","#7AC48C"],
+      "ストレート":["worm","#5C8CC4"], "クローワーム":["crab","#5C6E4A"], "シュリンプ":["shrimp","#D98C7A"],
+      "スイムベイト":["plug","#8CA8C4"], "メタルジグ":["jig","#C9CCD1"], "タイラバ":["rubber","#D9604A"],
+      "インチク":["jig","#C4A05C"], "バイブレーション":["plug","#7A94B0"], "ビッグベイト":["plug","#5C7A5C"],
+      "ためし釣り":["worm","#E8A0B4"]
+    }[name] || ["worm","#E8A0B4"];
+    const [form, col] = bait;
+    const dk = shade(col,-30), lt = shade(col,32);
+    const hook = '<path d="M0 -14 L0 4 q0 8 -7 8 q-6 0 -6 -6" stroke="#B8BCC4" stroke-width="1.8" fill="none" stroke-linecap="round"/>';
+    const P = {
+      worm: `<path d="M-1 -8 q7 5 -2 11 q-8 5 1 11 q7 5 -1 9" stroke="${col}" stroke-width="5.5" fill="none" stroke-linecap="round"/><path d="M-1 -8 q7 5 -2 11" stroke="${lt}" stroke-width="2" fill="none" opacity=".6"/>`,
+      shrimp:`<path d="M2 -8 q9 6 5 15 q-4 8 -12 8" stroke="${col}" stroke-width="6" fill="none" stroke-linecap="round"/><path d="M-5 15 l-6 5 M-5 15 l-2 8" stroke="${dk}" stroke-width="1.6" stroke-linecap="round"/><circle cx="4" cy="-6" r="1.6" fill="#22222A"/>`,
+      crab: `<ellipse cx="0" cy="4" rx="9" ry="7" fill="${col}"/><path d="M-9 0 q-7 -4 -9 2 M9 0 q7 -4 9 2" stroke="${dk}" stroke-width="2.4" fill="none" stroke-linecap="round"/><path d="M-7 9 l-5 6 M0 11 l0 7 M7 9 l5 6" stroke="${dk}" stroke-width="1.8" stroke-linecap="round"/>`,
+      grub: `<ellipse cx="0" cy="3" rx="6" ry="9" fill="${col}"/><path d="M-6 -1 h12 M-6 4 h12 M-5 9 h10" stroke="${dk}" stroke-width="1.2" opacity=".5"/>`,
+      dough:`<circle cx="0" cy="3" r="8" fill="${col}"/><circle cx="-3" cy="0" r="2.4" fill="${lt}" opacity=".7"/>`,
+      strip:`<path d="M-4 -8 L4 -8 L3 14 L-3 14 Z" fill="${col}"/><path d="M0 -8 L0 14" stroke="${dk}" stroke-width="1" opacity=".5"/>`,
+      soft: `<path d="M0 -8 q6 8 2 14" stroke="${col}" stroke-width="7" fill="none" stroke-linecap="round"/><path d="M2 6 q9 5 3 13 q-5 -4 -6 -10" fill="${col}"/>`,
+      plug: `<ellipse cx="0" cy="2" rx="6" ry="12" fill="${col}"/><path d="M0 14 l-6 8 l6 -3 l6 3 Z" fill="${dk}"/><circle cx="-2" cy="-5" r="2" fill="#F2F2F5"/><circle cx="-2" cy="-5" r="1.1" fill="#22222A"/>`,
+      jig: `<path d="M0 -10 L5 4 L0 16 L-5 4 Z" fill="${col}"/><path d="M0 -10 L5 4 L0 16 Z" fill="${lt}" opacity=".5"/>`,
+      rubber:`<ellipse cx="0" cy="0" rx="7" ry="6" fill="${col}"/><path d="M-5 5 q-2 12 2 15 M0 6 q0 12 0 14 M5 5 q2 12 -2 15" stroke="${dk}" stroke-width="1.6" fill="none" stroke-linecap="round"/>`
+    }[form];
+    return hook + P;
+  }
+
+  const SEA = 118;
+  function rodPath(){ return { d:"M6 176 Q70 120 132 84 Q186 54 226 40", tipX:226, tipY:40 }; }
+  const ROD_PIVOT = { x:20, y:172 };
+  function rotatePoint(px, py, cx, cy, deg){
+    const rad = deg * Math.PI / 180, c = Math.cos(rad), s = Math.sin(rad);
+    const dx = px - cx, dy = py - cy;
+    return { x: cx + dx*c - dy*s, y: cy + dx*s + dy*c };
+  }
+  const GRAD = `<defs><linearGradient id="lg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="rgba(255,255,255,.75)"/>
+      <stop offset="72%" stop-color="rgba(255,255,255,.6)"/>
+      <stop offset="100%" stop-color="rgba(255,255,255,0)"/>
+    </linearGradient></defs>`;
+  function rodGroup(rotDeg, cls){
+    const R = rodPath();
+    // CSSのセレクタは .rodG.bite なので、"rodG" を必ず付けておく。
+    // これが抜けていると、bite中に回転CSSが一切効かず竿がまっすぐなまま描かれる一方、
+    // 糸や口の座標だけは「回転した後」の位置で計算されるため、竿と糸がズレて見える。
+    const cname = ("rodG " + (cls||"")).trim();
+    // "bite" のときは CSS アニメーションが回転を作るので、SVG属性のrotateは付けない
+    // (両方が transform を持つと競合するため)。tip座標の計算だけは、
+    // アニメーションの最終角度(-8度)を使ってJS側で行う。
+    const attr = cname.includes("bite") ? "" : `transform="rotate(${rotDeg.toFixed(2)} ${ROD_PIVOT.x} ${ROD_PIVOT.y})"`;
+    return `<g class="${cname}" ${attr}>
+      <path d="${R.d}" stroke="#2E2A26" stroke-width="6" fill="none" stroke-linecap="round" opacity=".9"/>
+      <path d="${R.d}" stroke="#8C5A2B" stroke-width="4" fill="none" stroke-linecap="round"/>
+      <rect x="4" y="164" width="34" height="13" rx="6" transform="rotate(-33 20 170)" fill="#1F1C19"/>
+      <g transform="translate(56 140) rotate(-33)"><circle r="9" fill="#9AA0A8"/><circle r="5" fill="#6E747C"/><circle r="1.8" fill="#3A3E44"/></g>
+      <circle cx="112" cy="98" r="3.4" fill="none" stroke="#B8BCC4" stroke-width="1.6"/>
+      <circle cx="168" cy="68" r="3"   fill="none" stroke="#B8BCC4" stroke-width="1.6"/>
+      <circle cx="212" cy="46" r="2.6" fill="none" stroke="#B8BCC4" stroke-width="1.6"/>
+    </g>`;
+  }
+
+  const ROT_KF  = [[0,0],[0.30,-34],[0.58,26],[0.74,8],[0.88,-4],[1,0]];
+  const LURE_KF = [[0,0],[0.58,0],[0.90,1],[1,1]];
+  const smoothstep = x => { x = Math.max(0,Math.min(1,x)); return x*x*(3-2*x); };
+  function lerpKF(keys, t){
+    for(let i=0;i<keys.length-1;i++){
+      const [t0,v0] = keys[i], [t1,v1] = keys[i+1];
+      if(t <= t1){ const local = t1===t0 ? 1 : smoothstep((t-t0)/(t1-t0)); return v0 + (v1-v0)*local; }
+    }
+    return keys[keys.length-1][1];
+  }
+
+  let castRaf = null;
+  const cancelCastAnim = ()=>{ if(castRaf){ cancelAnimationFrame(castRaf); castRaf = null; } };
+
+  function drawThrowFrame(t, wormName){
+    const R = rodPath();
+    const rot = lerpKF(ROT_KF, t);
+    const tip = rotatePoint(R.tipX, R.tipY, ROD_PIVOT.x, ROD_PIVOT.y, rot);
+    const lureT = lerpKF(LURE_KF, t);
+    const water = { x:226, y:SEA };
+    let far, lure = "", line = "";
+    if(lureT <= 0){
+      far = tip;
+      lure = `<g transform="translate(${far.x} ${far.y})">${lureSVG(wormName)}</g>`;
+      line = `<path d="M${tip.x} ${tip.y} L${far.x} ${far.y}" stroke="url(#lg)" stroke-width="1" fill="none"/>`;
+    }else{
+      const rel = rotatePoint(R.tipX, R.tipY, ROD_PIVOT.x, ROD_PIVOT.y, lerpKF(ROT_KF, 0.58));
+      const arc = 52*Math.sin(Math.PI*lureT);
+      far = { x: rel.x + (water.x-rel.x)*lureT, y: rel.y + (water.y-rel.y)*lureT - arc };
+      if(lureT < 1){
+        lure = `<g transform="translate(${far.x} ${far.y})">${lureSVG(wormName)}</g>`;
+        line = `<path d="M${tip.x} ${tip.y} Q${(tip.x+far.x)/2} ${(tip.y+far.y)/2-10} ${far.x} ${far.y}" stroke="url(#lg)" stroke-width="1" fill="none"/>`;
+      }else{
+        line = `<path d="M${tip.x} ${tip.y} Q${(tip.x+water.x)/2+4} ${(tip.y+water.y)/2} ${water.x} ${water.y+6}" stroke="url(#lg)" stroke-width="1" fill="none"/>`;
+      }
+    }
+    const splash = lureT >= 0.995
+      ? `<circle class="splash" cx="${water.x}" cy="${water.y}" r="10"/><circle class="splash" cx="${water.x}" cy="${water.y}" r="17" style="animation-delay:.08s"/>` : "";
+    $("scene").innerHTML = `${GRAD}${rodGroup(rot)}${line}${lure}${splash}`;
+  }
+
+  function animateThrow(ms, wormName, onDone){
+    cancelCastAnim();
+    const t0 = performance.now();
+    const step = now=>{
+      const t = Math.min(1, (now-t0)/ms);
+      drawThrowFrame(t, wormName);
+      if(t < 1) castRaf = requestAnimationFrame(step);
+      else { castRaf = null; onDone && onDone(); }
+    };
+    castRaf = requestAnimationFrame(step);
+  }
+
+  // 魚の口の位置。fishSVG(140x84)を translate(-70,-30) の中に置くので、
+  // 口(元の座標 85,31 → 左右反転で 15,31 → 1.4倍で 21,43.4)は、
+  // 魚グループの原点から見て (-49, 13.4) に来る。全魚種で共通。
+  const MOUTH_DX = -49, MOUTH_DY = 13.4;
+
+  // 掛かっている間の一枚絵を、竿の角度と魚の傾きから毎回まるごと組み立てる。
+  // 竿・糸・魚をぜんぶ同じ計算から描くので、糸が竿先や口から外れることが起きない。
+  function hookedFrame(fishName, rodDeg, fishDeg, fishPos, showSplash){
+    const R = rodPath();
+    const tip = rotatePoint(R.tipX, R.tipY, ROD_PIVOT.x, ROD_PIVOT.y, rodDeg);
+    // 魚は fishPos を中心に fishDeg だけ傾く。口の位置もいっしょに回る。
+    const mouth = rotatePoint(fishPos.x + MOUTH_DX, fishPos.y + MOUTH_DY, fishPos.x, fishPos.y, fishDeg);
+    // 糸は竿先から口へ1本。自重で少したわませる。
+    const midX = (tip.x + mouth.x) / 2, midY = (tip.y + mouth.y) / 2 + 7;
+    const line = `<path d="M${tip.x.toFixed(1)} ${tip.y.toFixed(1)} Q${midX.toFixed(1)} ${midY.toFixed(1)} ${mouth.x.toFixed(1)} ${mouth.y.toFixed(1)}" stroke="url(#lg)" stroke-width="1.1" fill="none"/>`;
+    const fish = `<g transform="rotate(${fishDeg.toFixed(2)} ${fishPos.x} ${fishPos.y}) translate(${fishPos.x} ${fishPos.y})">
+        <g transform="translate(-70 -30)">${fishSVG(fishName,140,84)}</g>
+      </g>`;
+    const splash = showSplash ? `
+      <circle class="splash" cx="226" cy="${SEA}" r="12"/>
+      <circle class="splash" cx="226" cy="${SEA}" r="22" style="animation-delay:.1s"/>
+      <circle class="splash" cx="226" cy="${SEA}" r="32" style="animation-delay:.2s"/>` : "";
+    return `${GRAD}${rodGroup(rodDeg)}${line}${splash}${fish}`;
+  }
+
+  // 掛かった瞬間から、ぶら下がってゆらゆら揺れるまでを通しで描く。
+  // 前半(0〜1)は水面から引き抜く動き、そのあとは糸の先でゆっくり揺れ続ける。
+  const LIFT_ROD = [[0,7],[0.30,-9],[0.62,-4],[1,-6]];
+  let hookRaf = null;
+  const cancelHook = ()=>{ if(hookRaf){ cancelAnimationFrame(hookRaf); hookRaf = null; } };
+
+  function animateHooked(fishName){
+    cancelHook();
+    const t0 = performance.now();
+    const FROM = { x:226, y:SEA + 10 };   // 水の中
+    const TO   = { x:196, y:96 };         // ぶら下がる位置
+    const step = now=>{
+      const el = (now - t0) / 1000;
+      const t = Math.min(1, el / 1.0);
+      const e = smoothstep(t);
+      const rodDeg = lerpKF(LIFT_ROD, t);
+      const pos = { x: FROM.x + (TO.x-FROM.x)*e, y: FROM.y + (TO.y-FROM.y)*e };
+      // 引き抜く間は大きく暴れ、上がりきったらゆっくり揺れる
+      const fishDeg = t < 1
+        ? (1-e)*38 * Math.sin(el*14) + e*(-6)
+        : -6 + 7*Math.sin((el-1.0)*1.7);
+      $("scene").innerHTML = hookedFrame(fishName, rodDeg, fishDeg, pos, t < 0.5);
+      hookRaf = requestAnimationFrame(step);
+    };
+    hookRaf = requestAnimationFrame(step);
+  }
+
+  function drawScene(mode, fishName){
+    const R = rodPath();
+    const rot = 0;
+    const tip = rotatePoint(R.tipX, R.tipY, ROD_PIVOT.x, ROD_PIVOT.y, rot);
+    const showLine = (mode !== "idle" && mode !== "snapped");
+    const end = {x:226, y:SEA+6};
+    const line = showLine
+      ? `<path d="M${tip.x} ${tip.y} Q${(tip.x+end.x)/2+4} ${(tip.y+end.y)/2} ${end.x} ${end.y}" stroke="url(#lg)" stroke-width="1.1" fill="none"/>` : "";
+    const rings = mode==="cast" ? `
+      <g class="ripple">
+        <ellipse cx="226" cy="${SEA}" rx="9"  ry="3"   fill="none" stroke="rgba(190,225,255,.55)" stroke-width="1.3"/>
+        <ellipse cx="226" cy="${SEA}" rx="18" ry="5.5" fill="none" stroke="rgba(190,225,255,.34)" stroke-width="1.1" style="animation-delay:1.1s"/>
+        <ellipse cx="226" cy="${SEA}" rx="27" ry="8"   fill="none" stroke="rgba(190,225,255,.2)"  stroke-width="1" style="animation-delay:2.2s"/>
+      </g>` : "";
+    const bubbles = mode==="cast"
+      ? `<circle class="bub" cx="120" cy="158" r="3.4"/><circle class="bub" cx="196" cy="166" r="2.6"/><circle class="bub" cx="158" cy="150" r="3"/>` : "";
+    let center = "";
+    if(mode === "snapped"){
+      center = `<path d="M${tip.x} ${tip.y} Q227 58 223 72" stroke="url(#lg)" stroke-width="1" fill="none"/>
+        <path d="M230 96 Q228 106 226 ${SEA}" stroke="url(#lg)" stroke-width="1" fill="none" opacity=".4"/>`;
+    }
+    $("scene").innerHTML = `${GRAD}${rodGroup(rot)}${mode==="snapped" ? "" : line}${rings}${bubbles}${center}`;
+  }
+
+  function drawPond(){
+    const el = $("pond");
+    el.className = "pond" + (cast ? " casting" : "");
+    if(!cast){
+      const w = wormOf(wormH);
+      $("scene").dataset.m = "idle";
+      drawScene("idle");
+      $("pondState").textContent = T.notCastYet;
+      $("pondBig").textContent = wname(w.name);
+      $("pondSub").textContent = w.yen ? T.castSubFail(w.yen, w.hours) : T.castSubFree;
+      $("castBtn").style.display = "";
+      $("pullBtn").style.display = "none";
+      $("castBtn").textContent = !w.yen ? T.castBtnFree
+        : T.castBtnPaid(wname(w.name), w.yen);
+      $("fishNote").textContent = !w.yen ? T.noteFree
+        : !hasPaymentMethod ? T.notePaymentNeeded
+        : T.noteCancelWindow;
+      return;
+    }
+    const left = cast.ms - (Date.now() - cast.startedAt);
+    if($("scene").dataset.m !== "cast"){ drawScene("cast"); $("scene").dataset.m = "cast"; }
+    $("pondState").textContent = T.castingState(wname(cast.name));
+    $("pondBig").textContent = fmtLeft(left);
+    $("pondSub").textContent = cast.yen ? T.castingSubFail(cast.yen) : T.castingSubTrial;
+    $("castBtn").style.display = "none";
+    $("pullBtn").style.display = "";
+    if(canPull()){
+      const rest = Math.ceil((PULL_WINDOW - (Date.now() - cast.startedAt))/1000);
+      $("pullBtn").textContent = T.pullBtnCancel(rest);
+      $("pullBtn").disabled = false;
+      $("fishNote").textContent = T.noteCancelWindowActive;
+    }else{
+      $("pullBtn").textContent = T.pullBtnLocked;
+      $("pullBtn").disabled = true;
+      $("fishNote").textContent = cast.yen ? T.noteLeaveWarnPaid : T.noteLeaveWarnFree;
+    }
+  }
+  function fmtLeft(ms){
+    const s = Math.max(0, Math.ceil(ms/1000));
+    const h = Math.floor(s/3600), m = Math.floor(s%3600/60), ss = s%60;
+    return h>0 ? `${h}:${pad(m)}:${pad(ss)}` : `${pad(m)}:${pad(ss)}`;
+  }
+
+  function drawCreel(){
+    $("creelCount").textContent = `${new Set(creel.map(f=>f.name)).size} / ${FISH_TOTAL}`;
+    const tally = new Map();
+    for(const f of creel){ const t = tally.get(f.name) || { name:f.name, rarity:f.rarity, n:0 }; t.n++; tally.set(f.name, t); }
+    const list = [...tally.values()].sort((a,b)=> b.rarity-a.rarity || b.n-a.n || a.name.localeCompare(b.name));
+    $("creelGrid").innerHTML = list.length
+      ? list.map(f=>`<span class="fishTag r${f.rarity}">${fishSVG(f.name,34,20)}<span class="fn">${esc(fname(f.name))}</span>${f.n>1?`<span class="mul">×${f.n}</span>`:""}<span class="r">${rname(f.rarity)}</span></span>`).join("")
+      : `<span class="creelEmpty">${T.creelEmpty}</span>`;
+  }
+
+  let staging = false;
+
+  // 釣り中(餌を投げてから、引き上げる/釣れる/逃げられるまでの間)は、
+  // サインイン・サインアウト・アカウント削除・カード変更をできないようにする。
+  // これらはページ再読み込みを伴うため、釣りの途中状態が壊れてしまうため。
+  function isFishing(){ return !!cast || staging; }
+  function updateFishLockUI(){
+    const locked = isFishing();
+    ["appleSignInBtn","appleSignOutBtn","deleteAccountBtn","changeCardBtn"].forEach(id=>{
+      const b = $(id);
+      if(b) b.disabled = locked;
+    });
+  }
+
+  $("castBtn").onclick = async ()=>{
+    if(cast || staging) return;
+    const w = wormOf(wormH);
+    if(w.yen && !hasPaymentMethod){ openPayModal(); return; }
+    cancelHook();
+    $("castBtn").disabled = true;
+    $("fishNote").textContent = T.preparing;
+    let sessionId = null;
+    try{
+      const r = await api("/api/sessions", { wormHours: w.hours, yen: w.yen });
+      sessionId = r.sessionId;
+    }catch(e){
+      $("castBtn").disabled = false;
+      if(e.data && e.data.error === "payment_method_required"){
+        openPayModal();
+      }else if(e.data && e.data.error === "unpaid_balance"){
+        $("fishNote").textContent = T.unpaidBalance(e.data.yen || 0);
+        openPayModal("change");
+      }else{
+        $("fishNote").textContent = T.networkFailRetry;
+      }
+      return;
+    }
+    $("castBtn").disabled = false;
+    staging = true;
+    $("pond").className = "pond";
+    $("scene").dataset.m = "throwing";
+    $("pondState").textContent = T.throwingState;
+    $("pondBig").textContent = wname(w.name);
+    $("pondSub").textContent = "";
+    $("castBtn").style.display = "none";
+    drawWorms();
+    updateFishLockUI();
+    animateThrow(1100, w.name, ()=>{
+      staging = false;
+      cast = { hours:w.hours, ms:w.ms, yen:w.yen, name:w.name, startedAt: Date.now(), sessionId };
+      $("scene").dataset.m = "";
+      drawWorms(); drawPond();
+      updateFishLockUI();
+    });
+  };
+
+  $("pullBtn").onclick = async ()=>{
+    if(!canPull()) return;
+    cancelHook();
+    const yen = cast.yen, sessionId = cast.sessionId;
+    $("pullBtn").disabled = true;
+    try{
+      await api(`/api/sessions/${sessionId}/cancel`, {});
+    }catch(e){
+      $("fishNote").textContent = T.cancelFailRetry;
+      $("pullBtn").disabled = false;
+      return;
+    }
+    cast = null;
+    updateFishLockUI();
+    drawWorms(); drawPond();
+    $("pullBtn").disabled = false;
+    $("pondBig").textContent = T.canceledBig;
+    $("pondSub").textContent = yen ? T.canceledSubPaid : T.canceledSubTrial;
+    $("fishNote").textContent = T.noteAnytime;
+  };
+
+  function hooked(){ land(pickFish(cast.hours)); }
+
+  function land(got){
+    creel.push(got);
+    fstore.save(creel);
+    const yen = cast.yen, sessionId = cast.sessionId;
+    // 成功: お金は一切動かない。サーバーには記録のためだけに知らせる(失敗しても釣果には影響しない)。
+    api(`/api/sessions/${sessionId}/success`, {}).catch(e=>console.warn("success report failed", e));
+    cast = null;
+    updateFishLockUI();
+    drawWorms(); drawCreel();
+    $("pond").className = "pond hooked";
+    animateHooked(got.name);
+    $("scene").dataset.m = "hooked";
+    $("pondState").textContent = T.caughtState;
+    $("pondBig").textContent = fname(got.name);
+    $("pondSub").textContent = yen ? T.caughtSubPaid(rname(got.rarity)) : rname(got.rarity);
+    $("castBtn").style.display = "";
+    $("pullBtn").style.display = "none";
+    $("fishNote").textContent = T.caughtNote;
+  }
+
+  function snap(){
+    cancelHook();
+    if(staging && !cast){
+      cancelCastAnim();
+      staging = false;
+      updateFishLockUI();
+      $("scene").dataset.m = "idle";
+      drawWorms(); drawPond();
+      return;
+    }
+    if(!cast) return;
+    cancelCastAnim();
+    staging = false;
+    const yen = cast.yen, nm = cast.name, sessionId = cast.sessionId;
+    // 失敗: ここで初めて課金される。ページが閉じられる可能性が高い瞬間なので sendBeacon で送る。
+    if(sessionId) beaconFail(sessionId);
+    cast = null;
+    updateFishLockUI();
+    drawWorms();
+    $("pond").className = "pond snapped";
+    drawScene("snapped");
+    $("scene").dataset.m = "snapped";
+    $("pondState").textContent = T.snappedState;
+    $("pondBig").textContent = T.lostBig(wname(nm));
+    $("pondSub").textContent = yen ? T.lostSubPaid(yen) : T.lostSubTrial;
+    $("castBtn").style.display = "";
+    $("pullBtn").style.display = "none";
+    $("fishNote").textContent = T.leftNote;
+  }
+
+  document.addEventListener("visibilitychange", ()=>{
+    if(document.visibilityState === "hidden") snap();
+  });
+  window.addEventListener("pagehide", snap);
+
+  setInterval(()=>{
+    if(!cast || staging) return;
+    if(Date.now() - cast.startedAt >= cast.ms) hooked();
+    else drawPond();
+  }, 250);
+
+  $("rarityToggle").onclick = ()=>{
+    const open = $("rarityToggle").getAttribute("aria-expanded") === "true";
+    $("rarityToggle").setAttribute("aria-expanded", String(!open));
+    $("rarityBody").style.display = open ? "none" : "";
+  };
+
+  drawWorms(); drawPond(); drawCreel();
+  renderTodos();
+  renderMySets();
+  checkAutoMySet();
+  render();
+  setInterval(()=>{
+    if(!drag){ drawDial(); drawNow(); }
+    checkAutoMySet();   // 日付がまたいだ瞬間(アプリを開いたままの深夜)も拾えるようにする
+  }, 1000);
+
+  // ── アカウント同期(Sign in with Apple) ──────────────────
+  // 予定・やることリスト・マイセット・釣った魚・決済用deviceIdを、まとめて1つのJSONとして
+  // サーバー(tsuri-server の /api/sync)に保存/復元する。ログインしていない間は何もしない。
+  const ACCOUNT_KEY = "tsuriAccountId";
+  const SYNC_KEYS = ["ichinichi", "myClockSets", "myClockSetsAutoDate", "yarukoto", "tsuri", "tsuriDeviceId"];
+  const getAccountId = () => localStorage.getItem(ACCOUNT_KEY);
+
+  function collectSyncData(){
+    const out = {};
+    SYNC_KEYS.forEach(k => { out[k] = localStorage.getItem(k); });
+    return out;
+  }
+  function applySyncData(data, opts){
+    const reload = !opts || opts.reload !== false;
+    SYNC_KEYS.forEach(k => {
+      if(data[k] == null) return;
+      try{ localStorage.setItem(k, data[k]); }catch(e){}
+    });
+    // 予定・やることリスト・釣った魚などはこのスクリプトの起動時にしか読み込まれないため、
+    // 復元後は画面をまるごと再読み込みして、新しいデータで作り直す。
+    if(reload) location.reload();
+  }
+  function parseArr(v){
+    try{ const a = JSON.parse(v); return Array.isArray(a) ? a : []; }catch(e){ return []; }
+  }
+  // idを持つ配列(やること・マイセット)を、idで重複排除しながら合体する。
+  // 両側に同じidがあれば resolve(ローカル側, サーバー側) の結果を採用する。
+  function mergeById(localArr, serverArr, resolve){
+    const map = new Map();
+    localArr.forEach(x => { if(x && x.id != null) map.set(x.id, x); });
+    serverArr.forEach(x => {
+      if(x == null || x.id == null) return;
+      map.has(x.id) ? map.set(x.id, resolve(map.get(x.id), x)) : map.set(x.id, x);
+    });
+    return Array.from(map.values());
+  }
+  // idを持たない追記オンリーの配列(釣果記録)を合体する。
+  // 前半の共通部分(同期がまだ分かれる前に、両方に既にあった記録)は1回だけにして、
+  // それぞれの端末で新しく増えた分だけをうしろに足す。
+  function mergeAppendOnly(localArr, serverArr){
+    let i = 0;
+    const n = Math.min(localArr.length, serverArr.length);
+    while(i < n && JSON.stringify(localArr[i]) === JSON.stringify(serverArr[i])) i++;
+    return localArr.concat(serverArr.slice(i));
+  }
+  // ローカルとサーバーのSYNC_KEYSデータを合体する。
+  // ichinichi(今日の予定表)だけは重なり禁止の制約があって自動合体できないため、
+  // ここでは含めない(呼び出し側でユーザーに確認して決める)。
+  function mergeSyncData(local, server){
+    const merged = {};
+    merged.tsuriDeviceId = local.tsuriDeviceId;
+    const lAuto = local.myClockSetsAutoDate || "", sAuto = server.myClockSetsAutoDate || "";
+    merged.myClockSetsAutoDate = lAuto > sAuto ? lAuto : sAuto;
+    merged.yarukoto = JSON.stringify(mergeById(
+      parseArr(local.yarukoto), parseArr(server.yarukoto),
+      (a, b) => ({ ...a, ...b, done: !!(a.done || b.done) })
+    ));
+    merged.myClockSets = JSON.stringify(mergeById(
+      parseArr(local.myClockSets), parseArr(server.myClockSets),
+      (a) => a
+    ));
+    merged.tsuri = JSON.stringify(mergeAppendOnly(parseArr(local.tsuri), parseArr(server.tsuri)));
+    return merged;
+  }
+  async function pushSync(){
+    const accountId = getAccountId();
+    if(!accountId) return;
+    try{
+      await fetch(window.TSURI_API + "/api/sync", {
+        method: "PUT", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ accountId, data: collectSyncData() })
+      });
+    }catch(e){ console.warn("sync push failed", e); }
+  }
+  async function pullSync(accountId){
+    const res = await fetch(window.TSURI_API + "/api/sync?accountId=" + encodeURIComponent(accountId));
+    if(!res.ok) throw new Error("pull failed");
+    const j = await res.json();
+    return j.data;
+  }
+  function updateAccountUI(){
+    const signedIn = !!getAccountId();
+    $("accountStatus").textContent = signedIn ? T.accountSignedIn : T.accountSignedOut;
+    $("appleSignInBtn").style.display = signedIn ? "none" : "";
+    $("appleSignOutBtn").style.display = signedIn ? "block" : "none";
+    $("deleteAccountBtn").style.display = signedIn ? "block" : "none";
+    $("deleteAccountSub").style.display = signedIn ? "block" : "none";
+  }
+
+  $("appleSignInBtn").onclick = async ()=>{
+    if(isFishing()) return;
+    $("accountWarn").textContent = "";
+    const plugin = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.SignInWithApple;
+    if(!plugin){
+      $("accountWarn").textContent = LANG === "ja"
+        ? "この端末ではサインインできません。"
+        : "Sign-in isn't available on this device.";
+      return;
+    }
+    try{
+      const result = await plugin.authorize({
+        clientId: "com.yoshihama.todofishclock",
+        redirectURI: window.TSURI_API + "/auth/callback",
+        scopes: "email name"
+      });
+      const identityToken = result && result.response && result.response.identityToken;
+      if(!identityToken) throw new Error("no identityToken");
+      const r = await fetch(window.TSURI_API + "/api/auth/apple", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ identityToken })
+      });
+      if(!r.ok) throw new Error("auth failed");
+      const { accountId } = await r.json();
+      localStorage.setItem(ACCOUNT_KEY, accountId);
+      $("accountStatus").textContent = T.syncing;
+      const serverData = await pullSync(accountId);
+      if(serverData){
+        // やること・釣果記録・マイセットは自動で合体できる(idつき、または追記オンリーのため)。
+        // 今日の予定表(ichinichi)だけは時間の重なりを許さない制約があって自動合体できないので、
+        // 内容が実際に食い違っているときだけユーザーに確認する。
+        const localData = collectSyncData();
+        const merged = mergeSyncData(localData, serverData);
+        const localSchedule = localData.ichinichi;
+        const serverSchedule = serverData.ichinichi;
+        if(localSchedule == null){
+          merged.ichinichi = serverSchedule;
+        }else if(serverSchedule == null || serverSchedule === localSchedule){
+          merged.ichinichi = localSchedule;
+        }else{
+          merged.ichinichi = window.confirm(T.syncConflictConfirm) ? localSchedule : serverSchedule;
+        }
+        applySyncData(merged, { reload: false });
+        await pushSync(); // 合体した結果をサーバーにも書き戻す
+        location.reload();
+      }else{
+        await pushSync();
+        updateAccountUI();
+        $("accountStatus").textContent = T.syncSuccess;
+      }
+    }catch(e){
+      console.warn("apple sign-in failed", e);
+      $("accountWarn").textContent = T.syncFail;
+    }
+  };
+  $("appleSignOutBtn").onclick = ()=>{
+    if(isFishing()) return;
+    localStorage.removeItem(ACCOUNT_KEY);
+    updateAccountUI();
+  };
+
+  // 利用規約・プライバシーポリシー。通常のリンクとして開くと、Capacitorの設定次第で
+  // アプリ内WebViewに遷移してしまい「戻る」導線がなくなることがあるため、
+  // window.open で明示的にシステムブラウザ(Safari)を開く。
+  const LEGAL_BASE = "https://oohare4480-glitch.github.io/todo-app-ios-legal/";
+  $("termsLinkBtn").onclick = ()=>{ window.open(LEGAL_BASE + "terms.html", "_system"); };
+  $("privacyLinkBtn").onclick = ()=>{ window.open(LEGAL_BASE + "privacy.html", "_system"); };
+
+  // ── アカウント削除(Apple ガイドライン 5.1.1(v) 対応) ──────
+  $("deleteAccountBtn").onclick = async ()=>{
+    if(isFishing()) return;
+    const accountId = getAccountId();
+    if(!accountId) return;
+    if(!window.confirm(T.deleteAccountConfirm)) return;
+
+    $("accountWarn").textContent = "";
+    $("accountStatus").textContent = T.deleteAccountDoing;
+    $("deleteAccountBtn").disabled = true;
+
+    try{
+      const r = await fetch(window.TSURI_API + "/api/account/delete", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ accountId, deviceId: localStorage.getItem("tsuriDeviceId") || null })
+      });
+      if(!r.ok) throw new Error("delete failed");
+
+      // サーバー側の削除が成功したので、端末内のデータもすべて消す
+      // (SYNC_KEYSのデータ + アカウントIDそのもの)。
+      SYNC_KEYS.forEach(k => { try{ localStorage.removeItem(k); }catch(e){} });
+      localStorage.removeItem(ACCOUNT_KEY);
+
+      $("accountStatus").textContent = T.deleteAccountDone;
+      setTimeout(()=>{ location.reload(); }, 800);
+    }catch(e){
+      console.warn("account delete failed", e);
+      $("deleteAccountBtn").disabled = false;
+      $("accountWarn").textContent = T.deleteAccountFail;
+      updateAccountUI();
+    }
+  };
+
+  updateAccountUI();
+  updateFishLockUI();
+  // サインイン中は、30秒おきに最新のデータをサーバーへ送っておく(未サインインなら何もしない)
+  setInterval(pushSync, 30000);
+})();
+</script>
+</body>
+</html>
