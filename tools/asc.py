@@ -201,8 +201,10 @@ def submit():
 def testflight():
     """iPhone の TestFlight アプリで試せるようにする。
     内部テストのグループ「自分のテスト」（届いたビルドをすべて自動で配る）を作り、テスターを入れる。
-    テスターは、このチームですでにテスターになっている人（アルゴリズムチェッカーで入れた本人）をそのまま使う。
-    メールのアドレスはここでは扱わない。入れると、Apple から本人に TestFlight の招待のメールが届く。"""
+    テスターは、App Store Connect のアカウントの持ち主（本人）。内部テストのテスターは、App Store Connect の
+    利用者と同じアドレスで登録する決まりなので、持ち主のアドレスを API で読んでそのまま渡す（画面には出さない）。
+    （ほかのアプリのテスターの登録を、このグループに移すのは「Tester(s) cannot be assigned」で断られた）
+    入れると、Apple から本人に TestFlight の招待のメールが届く。"""
     gs = get(f"apps/{APP}/betaGroups?limit=20")["data"]
     g = next((x for x in gs if x["attributes"].get("isInternalGroup")), None)
     if not g:
@@ -214,11 +216,18 @@ def testflight():
     if have:
         print(f"グループ「{g['attributes']['name']}」のテスター: {len(have)}人（もう入っています）")
         return
-    ts = get("betaTesters?limit=10")["data"]
-    if len(ts) != 1:
-        raise SystemExit(f"このチームのテスターが {len(ts)} 人いて、だれを入れるか決められません（App Store Connect の画面で入れてください）")
-    call("POST", f"betaGroups/{g['id']}/relationships/betaTesters", {"data": [{"type": "betaTesters", "id": ts[0]["id"]}]})
-    print(f"グループ「{g['attributes']['name']}」にテスターを入れました（Apple から招待のメールが届きます）")
+    users = get("users?limit=50&fields[users]=username,firstName,lastName,roles")["data"]
+    holder = next((u for u in users if "ACCOUNT_HOLDER" in (u["attributes"].get("roles") or [])), None)
+    if not holder:
+        raise SystemExit("App Store Connect のアカウントの持ち主が見つかりません")
+    a = holder["attributes"]
+    st, d = req("POST", "betaTesters", {"data": {"type": "betaTesters",
+                "attributes": {"email": a["username"], "firstName": a.get("firstName") or "", "lastName": a.get("lastName") or ""},
+                "relationships": {"betaGroups": {"data": [{"type": "betaGroups", "id": g["id"]}]}}}})
+    if st >= 300:
+        why = "; ".join(f"{e.get('code')} {e.get('detail') or e.get('title')}" for e in d.get("errors", []))
+        raise SystemExit(f"テスターを入れられませんでした（{st}）: " + why.replace(a["username"], "（本人のアドレス）"))
+    print(f"グループ「{g['attributes']['name']}」に本人をテスターとして入れました（Apple から招待のメールが届きます）")
 
 
 def show():
