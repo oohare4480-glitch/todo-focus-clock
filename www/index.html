@@ -1,14 +1,17 @@
 <!DOCTYPE html>
-<html lang="ja">
+<html lang="ja" class="booting">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>To Do集中時計</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Kiwi+Maru:wght@400;500&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap">
-<link href="https://fonts.googleapis.com/css2?family=Kiwi+Maru:wght@400;500&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
-<noscript><link href="https://fonts.googleapis.com/css2?family=Kiwi+Maru:wght@400;500&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet"></noscript>
+<!-- 文字の形(フォント)はアプリの中に入れてある(tools/make_fonts.py で作る)。
+     以前は Google Fonts からネットで読んでいたが、開いた直後に文字が何回にも分けて
+     差し替わり、画面がガタつく(カクカクする)原因になっていたため。 -->
+<link rel="preload" href="fonts/zen-kaku-gothic-new-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/kiwi-maru-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/kiwi-maru-500.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/zen-kaku-gothic-new-500.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/zen-kaku-gothic-new-700.woff2" as="font" type="font/woff2" crossorigin>
 <script>
   // ▼▼▼ ここを、実際にデプロイしたtsuri-serverのURLに差し替えてください ▼▼▼
   window.TSURI_API = "https://tsuri-server.onrender.com";
@@ -19,6 +22,19 @@
   // ▲▲▲ ここまで ▲▲▲
 </script>
 <style>
+  @font-face{font-family:"Zen Kaku Gothic New";font-weight:400;font-display:block;src:url(fonts/zen-kaku-gothic-new-400.woff2) format("woff2")}
+  @font-face{font-family:"Zen Kaku Gothic New";font-weight:500;font-display:block;src:url(fonts/zen-kaku-gothic-new-500.woff2) format("woff2")}
+  @font-face{font-family:"Zen Kaku Gothic New";font-weight:700;font-display:block;src:url(fonts/zen-kaku-gothic-new-700.woff2) format("woff2")}
+  @font-face{font-family:"Kiwi Maru";font-weight:400;font-display:block;src:url(fonts/kiwi-maru-400.woff2) format("woff2")}
+  @font-face{font-family:"Kiwi Maru";font-weight:500;font-display:block;src:url(fonts/kiwi-maru-500.woff2) format("woff2")}
+
+  /* 開いた直後は、中身を描き終えて文字の形がそろうまで隠しておく(下のスクリプトの reveal)。
+     背景の色は起動画面と同じなので、そろった画面が一度で出る。
+     万一スクリプトが止まっても、1.5秒たったら必ず出す。 */
+  .wrap{transition:opacity .18s ease-out}
+  html.booting .wrap{visibility:hidden;opacity:0;animation:bootShow 0s linear 1.5s forwards}
+  @keyframes bootShow{to{visibility:visible;opacity:1}}
+
   :root{
     --kami:#F1EFF7;      /* 紙 */
     --shiro:#FFFFFF;
@@ -929,13 +945,23 @@
       s += `<text class="hourTxt ${major?'major':''}" x="${tx}" y="${ty}" text-anchor="middle" dominant-baseline="middle">${h}</text>`;
     }
     const [hx,hy] = toXY(R_OUT-6, nowM);
-    s += `<line x1="${CX}" y1="${CY}" x2="${hx}" y2="${hy}" stroke="var(--hari)" stroke-width="2.6" stroke-linecap="round"/>`;
-    s += `<circle cx="${hx}" cy="${hy}" r="5" fill="var(--hari)"/>`;
+    s += `<line id="handLine" x1="${CX}" y1="${CY}" x2="${hx}" y2="${hy}" stroke="var(--hari)" stroke-width="2.6" stroke-linecap="round"/>`;
+    s += `<circle id="handDot" cx="${hx}" cy="${hy}" r="5" fill="var(--hari)"/>`;
     s += `<circle cx="${CX}" cy="${CY}" r="4.5" fill="var(--hari)"/>`;
     $("dial").innerHTML = s;
     $("dial").querySelectorAll(".seg").forEach(el=>{
       el.onclick = ()=>{ selected = selected===+el.dataset.i ? -1 : +el.dataset.i; render(); };
     });
+  }
+
+  // 1秒ごとの時計の動きは、針だけを動かす。
+  // (以前は1秒ごとに円ぜんたいを作り直していて、そのたびに画面が少し引っかかっていた)
+  function moveHand(){
+    const line = $("handLine"), dot = $("handDot");
+    if(!line || !dot) return;
+    const [hx,hy] = toXY(R_OUT-6, curMin());
+    line.setAttribute("x2", hx); line.setAttribute("y2", hy);
+    dot.setAttribute("cx", hx);  dot.setAttribute("cy", hy);
   }
 
   function curMin(){
@@ -966,19 +992,23 @@
     $("totalTxt").textContent = T.totalTxtFmt(Math.floor(used/60), pad(used%60), Math.floor(free/60), pad(free%60));
   }
 
+  // 中身が変わったときだけ書きかえる(同じ文字でも書きかえると、そのたびに並べ直しが起きるため)
+  const setText = (el, v)=>{ if(el.textContent !== v) el.textContent = v; };
+  const setShown = (el, on)=>{ const v = on ? "" : "none"; if(el.style.display !== v) el.style.display = v; };
+
   function drawNow(){
     const nowM = curMin();
     const d = new Date();
-    $("clkNow").textContent = pad(d.getHours())+":"+pad(d.getMinutes());
+    setText($("clkNow"), pad(d.getHours())+":"+pad(d.getMinutes()));
     const cur = items.map(shifted).find(it=>contains(it, nowM));
-    $("actNow").textContent = cur ? cur.name : T.actNowNone;
+    setText($("actNow"), cur ? cur.name : T.actNowNone);
     if(cur){
       let left = (cur.to - nowM + 1440) % 1440;
       const h = Math.floor(left/60), m = Math.floor(left%60);
-      $("leftNow").style.display = "";
-      $("leftNow").textContent = T.leftNowFmt(h, m);
+      setShown($("leftNow"), true);
+      setText($("leftNow"), T.leftNowFmt(h, m));
     }else{
-      $("leftNow").style.display = "none";
+      setShown($("leftNow"), false);
     }
   }
 
@@ -1612,16 +1642,25 @@
   });
   flushPendingFail(); // アプリ起動直後(前回強制終了された場合の取りこぼし)にも一応チェックする
   let hasPaymentMethod = false;
+  let paymentKnown = false;     // カードが登録ずみかどうかを、サーバーから聞けたか
+  let paymentLoading = null;
   function updateChangeCardBtn(){
     $("changeCardBtn").style.display = hasPaymentMethod ? "block" : "none";
   }
-  (async function initPayment(){
-    try{
-      const r = await api("/api/customers", {});
+  // サーバーはしばらく使われないと眠っていて、起きるまで20秒ほどかかることがある。
+  // その間に糸を垂らそうとしても「カードの登録が必要」と出さないよう、返事を待てるようにしておく。
+  function loadPaymentStatus(){
+    if(paymentLoading) return paymentLoading;
+    paymentLoading = api("/api/customers", {}).then(r=>{
       hasPaymentMethod = !!r.hasPaymentMethod;
+      paymentKnown = true;
       updateChangeCardBtn();
-    }catch(e){ console.warn("customer init failed", e); }
-  })();
+      if(hasPaymentMethod && $("fishNote").textContent === T.notePaymentNeeded) $("fishNote").textContent = T.noteCancelWindow;
+    }).catch(e=>{ console.warn("customer init failed", e); })
+      .finally(()=>{ paymentLoading = null; });
+    return paymentLoading;
+  }
+  loadPaymentStatus();
   let stripeClient = null, cardElement = null, payModalMode = "register";
   let stripeLoadPromise = null;
   let publishableKeyPromise = null;
@@ -2156,6 +2195,16 @@
   $("castBtn").onclick = async ()=>{
     if(cast || staging) return;
     const w = wormOf(wormH);
+    if(w.yen && !hasPaymentMethod && !paymentKnown){
+      // 開いた直後で、まだサーバーから返事が来ていない(または前に聞けなかった)ときは、聞いてから決める
+      const picked = wormH;
+      $("castBtn").disabled = true;
+      $("fishNote").textContent = T.preparing;
+      await loadPaymentStatus();
+      $("castBtn").disabled = false;
+      if(cast || staging || wormH !== picked) return;   // 待っている間に、ほかのワームに変えた
+      if(!hasPaymentMethod) $("fishNote").textContent = T.notePaymentNeeded;
+    }
     if(w.yen && !hasPaymentMethod){ openPayModal(); return; }
     cancelHook();
     $("castBtn").disabled = true;
@@ -2291,9 +2340,23 @@
   checkAutoMySet();
   render();
   setInterval(()=>{
-    if(!drag){ drawDial(); drawNow(); }
+    if(!drag){ moveHand(); drawNow(); }
     checkAutoMySet();   // 日付がまたいだ瞬間(アプリを開いたままの深夜)も拾えるようにする
   }, 1000);
+
+  // 最初の描画がすんだら、文字の形がそろうのを待ってから(長くても1秒)画面を見せる。
+  // 文字の形はアプリの中にあるので、ふつうは一瞬でそろう。
+  (function reveal(){
+    const show = ()=> document.documentElement.classList.remove("booting");
+    const fonts = document.fonts;
+    if(!fonts || !fonts.load){ show(); return; }
+    const faces = ['400 16px "Zen Kaku Gothic New"', '500 16px "Zen Kaku Gothic New"', '700 16px "Zen Kaku Gothic New"',
+                   '400 16px "Kiwi Maru"', '500 16px "Kiwi Maru"'];
+    Promise.race([
+      Promise.all(faces.map(f => fonts.load(f, "あ").catch(()=>{}))),
+      new Promise(r => setTimeout(r, 1000))
+    ]).then(show, show);
+  })();
 
   // ── アカウント同期(Sign in with Apple) ──────────────────
   // 予定・やることリスト・マイセット・釣った魚・決済用deviceIdを、まとめて1つのJSONとして

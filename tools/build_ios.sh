@@ -44,7 +44,8 @@ node --version | tee "$LOGS/node-version.txt"
 
 echo "== 2. Capacitor を入れて、iPhone のプロジェクトを作る"
 export CAPACITOR_TELEMETRY=false   # Capacitor に使用状況を送らない
-# Stripe の部品はウェブ用の部品（react など）も欲しがるが、iPhone では使わないので入れない（--legacy-peer-deps）
+# 「Appleでサインイン」の部品は Capacitor 7 向けと書いてあるが、8 でも動く（Capacitor が自動で書きかえる）ので、
+# 版の食い違いで止めない（--legacy-peer-deps）
 npm install --no-audit --no-fund --legacy-peer-deps > "$LOGS/npm.log" 2>&1 || { tail -40 "$LOGS/npm.log"; exit 1; }
 npx cap telemetry off > /dev/null 2>&1 || true
 npx cap add ios > "$LOGS/cap-add.log" 2>&1 || { tail -60 "$LOGS/cap-add.log"; echo "iPhone のプロジェクトを作れませんでした"; exit 1; }
@@ -53,9 +54,11 @@ APPDIR="$ROOT/ios/App/App"
 PROJ="$ROOT/ios/App/App.xcodeproj"
 [ -d "$PROJ" ] || { echo "プロジェクトができていません（logs/cap-add.log を見てください）"; exit 1; }
 cmp -s www/index.html "$APPDIR/public/index.html" || { echo "index.html がアプリの中に入っていません"; exit 1; }
-# 入った部品（プラグイン）の一覧。Stripe と「Appleでサインイン」が入っているか
+# 入った部品（プラグイン）の一覧。「Appleでサインイン」が入っているか
+# （支払いは画面の中の Stripe（ウェブ版）で行うので、iPhone 用の Stripe の部品は入れない。
+#  1.1 のアプリも 3.5MB ほどで、入っていなかった）
 grep -E "Found [0-9]+ Capacitor plugin|@capacitor" "$LOGS/cap-sync.log" | head -20 || true
-for P in CapacitorCommunityStripe CapacitorCommunityAppleSignIn; do
+for P in CapacitorCommunityAppleSignIn; do
   grep -q "$P" "$ROOT/ios/App/CapApp-SPM/Package.swift" || { cat "$ROOT/ios/App/CapApp-SPM/Package.swift"; echo "部品 $P が入っていません"; exit 1; }
 done
 
@@ -78,9 +81,6 @@ PL="$APPDIR/Info.plist"
 plutil -replace CFBundleDisplayName -string "$DISPLAY_NAME" "$PL"
 # 輸出の決まりの質問（「暗号化を使っているか」）に「使っていない（HTTPS だけ）」と答えておく
 plutil -replace ITSAppUsesNonExemptEncryption -bool NO "$PL"
-# Stripe の支払い画面には、カメラでカード番号を読む機能が入っている。カメラを使う理由の文がないと、
-# App Store Connect に上げたときに断られる（ITMS-90683）ので、入れておく
-plutil -replace NSCameraUsageDescription -string "カードを登録するときに、カード番号をカメラで読み取るために使います。" "$PL"
 # 「Appleでサインイン」の権限（App Store Connect のアプリ ID でも有効になっている）。
 # Xcode が署名するときに使うよう、プロジェクトにも書いておく
 ENT="$ROOT/appstore/App.entitlements"
