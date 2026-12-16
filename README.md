@@ -55,7 +55,17 @@ python tools/make_shots.py && python tools/asc.py --shots
 python tools/asc.py --build <番号>
 python tools/asc.py --check
 python tools/asc.py --submit         # 審査に出す（本人の了承を得てから）
+python tools/asc.py --testflight     # TestFlight の内部テスト「自分のテスト」を作って本人を入れる（一度だけ）
 ```
+
+GitHub の Mac（Apple のチップ）が混んでいて始まらないときは `--run upload --intel`（Intel の Mac。Xcode は同じ）。
+**2つを同時に動かさない。** 両方が上がると、ビルドが2つできる（2026-12-16 に 13 と 14 ができ、14 は期限切れにした）。
+
+## 今の状況（2026-12-17）
+
+1.2（ビルド 13）を TestFlight の「自分のテスト」で、本人が iPhone で試しているところ。
+審査の下書きに入れてある（`--check` が通った）が、**まだ審査には出していない**。本人の了承を得てから `--submit`。
+TestFlight 版も本番のサーバーと Stripe につながっている（お金をかけて失敗すると、本当に請求される）。
 
 Apple の API キーは、アルゴリズムチェッカーと同じもの（~/.asc）。最初に `python tools/ios.py --secrets` で
 GitHub の Secrets に入れる。**Claude は ~/.asc の中を読まない。**
