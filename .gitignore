@@ -1,0 +1,6 @@
+node_modules/
+build/
+ios/
+appstore/shots/
+.DS_Store
+__pycache__/

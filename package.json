@@ -1,0 +1,12 @@
+{
+  "name": "todo-focus-clock",
+  "private": true,
+  "description": "To Do集中時計（iPhone アプリ）。www/index.html を Capacitor で iPhone アプリに包む",
+  "dependencies": {
+    "@capacitor/core": "8.7.1",
+    "@capacitor/ios": "8.7.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.7.1"
+  }
+}
