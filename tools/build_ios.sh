@@ -44,7 +44,8 @@ node --version | tee "$LOGS/node-version.txt"
 
 echo "== 2. Capacitor を入れて、iPhone のプロジェクトを作る"
 export CAPACITOR_TELEMETRY=false   # Capacitor に使用状況を送らない
-npm install --no-audit --no-fund > "$LOGS/npm.log" 2>&1 || { tail -40 "$LOGS/npm.log"; exit 1; }
+# Stripe の部品はウェブ用の部品（react など）も欲しがるが、iPhone では使わないので入れない（--legacy-peer-deps）
+npm install --no-audit --no-fund --legacy-peer-deps > "$LOGS/npm.log" 2>&1 || { tail -40 "$LOGS/npm.log"; exit 1; }
 npx cap telemetry off > /dev/null 2>&1 || true
 npx cap add ios > "$LOGS/cap-add.log" 2>&1 || { tail -60 "$LOGS/cap-add.log"; echo "iPhone のプロジェクトを作れませんでした"; exit 1; }
 npx cap sync ios > "$LOGS/cap-sync.log" 2>&1 || { tail -60 "$LOGS/cap-sync.log"; echo "画面のファイルを入れられませんでした"; exit 1; }
@@ -52,6 +53,11 @@ APPDIR="$ROOT/ios/App/App"
 PROJ="$ROOT/ios/App/App.xcodeproj"
 [ -d "$PROJ" ] || { echo "プロジェクトができていません（logs/cap-add.log を見てください）"; exit 1; }
 cmp -s www/index.html "$APPDIR/public/index.html" || { echo "index.html がアプリの中に入っていません"; exit 1; }
+# 入った部品（プラグイン）の一覧。Stripe と「Appleでサインイン」が入っているか
+grep -E "Found [0-9]+ Capacitor plugin|@capacitor" "$LOGS/cap-sync.log" | head -20 || true
+for P in CapacitorCommunityStripe CapacitorCommunityAppleSignIn; do
+  grep -q "$P" "$ROOT/ios/App/CapApp-SPM/Package.swift" || { cat "$ROOT/ios/App/CapApp-SPM/Package.swift"; echo "部品 $P が入っていません"; exit 1; }
+done
 
 echo "== 3. アイコン・起動画面・名前などをそろえる"
 SET="$APPDIR/Assets.xcassets/AppIcon.appiconset"
@@ -68,10 +74,35 @@ JSON
 # 起動画面は Capacitor の見本の絵が入っているので、アプリの背景色の無地に差し替える
 for F in "$APPDIR"/Assets.xcassets/Splash.imageset/*.png; do cp "$SPLASH" "$F"; done
 PL="$APPDIR/Info.plist"
-/usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName $DISPLAY_NAME" "$PL"
+# ホーム画面の名前（名前に空白があるので、plutil で入れる）
+plutil -replace CFBundleDisplayName -string "$DISPLAY_NAME" "$PL"
 # 輸出の決まりの質問（「暗号化を使っているか」）に「使っていない（HTTPS だけ）」と答えておく
-/usr/libexec/PlistBuddy -c "Delete :ITSAppUsesNonExemptEncryption" "$PL" 2>/dev/null || true
-/usr/libexec/PlistBuddy -c "Add :ITSAppUsesNonExemptEncryption bool false" "$PL"
+plutil -replace ITSAppUsesNonExemptEncryption -bool NO "$PL"
+# Stripe の支払い画面には、カメラでカード番号を読む機能が入っている。カメラを使う理由の文がないと、
+# App Store Connect に上げたときに断られる（ITMS-90683）ので、入れておく
+plutil -replace NSCameraUsageDescription -string "カードを登録するときに、カード番号をカメラで読み取るために使います。" "$PL"
+# 「Appleでサインイン」の権限（App Store Connect のアプリ ID でも有効になっている）。
+# Xcode が署名するときに使うよう、プロジェクトにも書いておく
+ENT="$ROOT/appstore/App.entitlements"
+cp "$ENT" "$APPDIR/App.entitlements"
+python3 - "$PROJ/project.pbxproj" <<'PY'
+import re, sys
+path = sys.argv[1]
+s = open(path, encoding="utf-8").read()
+n = 0
+def add(m):
+    global n
+    block = m.group(0)
+    if "PRODUCT_BUNDLE_IDENTIFIER = com.yoshihama.todofishclock;" in block and "CODE_SIGN_ENTITLEMENTS" not in block:
+        n += 1
+        return block.replace("buildSettings = {", "buildSettings = {\n\t\t\t\tCODE_SIGN_ENTITLEMENTS = App/App.entitlements;", 1)
+    return block
+s = re.sub(r"buildSettings = \{.*?\n\t\t\t\};", add, s, flags=re.S)
+open(path, "w", encoding="utf-8").write(s)
+print(f"権限のファイルを {n} か所の設定に書きました")
+if n == 0:
+    sys.exit("アプリの設定（PRODUCT_BUNDLE_IDENTIFIER）が見つかりません")
+PY
 # アプリの ID が App Store Connect のものと同じか
 grep -q "PRODUCT_BUNDLE_IDENTIFIER = $BUNDLE_ID;" "$PROJ/project.pbxproj" || { echo "アプリの ID が $BUNDLE_ID になっていません"; exit 1; }
 grep -o "IPHONEOS_DEPLOYMENT_TARGET = [0-9.]*" "$PROJ/project.pbxproj" | sort -u | tee "$LOGS/deploy-target.txt"
@@ -97,6 +128,17 @@ for K in CFBundleIdentifier CFBundleDisplayName CFBundleShortVersionString CFBun
   echo "  $K = $(/usr/libexec/PlistBuddy -c "Print :$K" "$APP/Info.plist" 2>/dev/null || echo '(なし)')"
 done | tee "$LOGS/info.txt"
 [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist")" = "$BUNDLE_ID" ] || { echo "アプリの ID が違います"; exit 1; }
+# 署名せずにビルドしたので、このままでは「Appleでサインイン」の権限がアプリに付いていない。
+# 書き出し（5.）は、アプリに付いている権限を見て本番の署名をするので、先に仮の署名（ad hoc）で権限を付けておく。
+# 中の部品（フレームワーク）から先に署名する（外側だけ署名すると、中が署名されていないと言われる）
+find "$APP" -depth \( -name "*.framework" -o -name "*.dylib" \) -print0 | while IFS= read -r -d '' F; do
+  codesign --force --sign - --timestamp=none "$F" >> "$LOGS/adhoc.log" 2>&1
+done
+codesign --force --sign - --timestamp=none --entitlements "$ENT" "$APP" >> "$LOGS/adhoc.log" 2>&1 \
+  || { cat "$LOGS/adhoc.log"; echo "仮の署名に失敗しました"; exit 1; }
+codesign -d --entitlements - --xml "$APP" > "$LOGS/entitlements-archive.plist" 2>/dev/null || true
+grep -q "com.apple.developer.applesignin" "$LOGS/entitlements-archive.plist" \
+  || { echo "仮の署名に「Appleでサインイン」の権限が入っていません"; exit 1; }
 
 if [ "$MODE" = "convert" ]; then
   echo "== 署名なしのビルドまでできました（convert）"; exit 0
@@ -147,6 +189,8 @@ DEBUG=$(plutil -extract get-task-allow raw -o - "$LOGS/entitlements.plist" 2>/de
   codesign --verify --strict "$SIGNED_APP" 2>>"$LOGS/verify.txt" || echo "NG 署名が正しくありません"
   [ "$GOT" = "$TEAM_ID.$BUNDLE_ID" ] || echo "NG application-identifier は $TEAM_ID.$BUNDLE_ID のはずです"
   [ "$DEBUG" != "true" ] || echo "NG 開発用の署名になっています"
+  grep -q "com.apple.developer.applesignin" "$LOGS/entitlements.plist" \
+    || echo "NG 「Appleでサインイン」の権限（com.apple.developer.applesignin）が入っていません"
 } | tee "$LOGS/check.txt"
 if grep -q "^NG " "$LOGS/check.txt"; then
   echo "署名の中身がおかしいので、上げずに止めます（logs/check.txt を見てください）"; exit 1

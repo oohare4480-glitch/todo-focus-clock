@@ -3,6 +3,8 @@
   "private": true,
   "description": "To Do集中時計（iPhone アプリ）。www/index.html を Capacitor で iPhone アプリに包む",
   "dependencies": {
+    "@capacitor-community/apple-sign-in": "7.1.0",
+    "@capacitor-community/stripe": "8.4.1",
     "@capacitor/core": "8.7.1",
     "@capacitor/ios": "8.7.1"
   },
