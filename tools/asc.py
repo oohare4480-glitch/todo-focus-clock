@@ -5,6 +5,7 @@
 #   python tools/asc.py --build 12      … 提出準備中の版に、そのビルドを付ける
 #   python tools/asc.py --check         … 審査に出せるか確かめる（下書きの提出に入れてみるだけ。出さない）
 #   python tools/asc.py --submit        … 審査に出す。**本人の了承を得てから**
+#   python tools/asc.py --testflight    … 内部テストのグループを作って本人を入れる（iPhone の TestFlight で試せる。本人の了承を得てから）
 # 鍵は tools/ios.py と同じ（~/.asc。画面には出さない）。
 # 審査の連絡先とメモは 1.1 のものが 1.2 にも引き継がれているので、ここでは触らない。
 import hashlib, json, os, sys, time, urllib.parse
@@ -197,6 +198,29 @@ def submit():
     print("審査に出しました:", v["attributes"]["versionString"])
 
 
+def testflight():
+    """iPhone の TestFlight アプリで試せるようにする。
+    内部テストのグループ「自分のテスト」（届いたビルドをすべて自動で配る）を作り、テスターを入れる。
+    テスターは、このチームですでにテスターになっている人（アルゴリズムチェッカーで入れた本人）をそのまま使う。
+    メールのアドレスはここでは扱わない。入れると、Apple から本人に TestFlight の招待のメールが届く。"""
+    gs = get(f"apps/{APP}/betaGroups?limit=20")["data"]
+    g = next((x for x in gs if x["attributes"].get("isInternalGroup")), None)
+    if not g:
+        g = call("POST", "betaGroups", {"data": {"type": "betaGroups",
+                 "attributes": {"name": "自分のテスト", "isInternalGroup": True, "hasAccessToAllBuilds": True},
+                 "relationships": {"app": {"data": {"type": "apps", "id": APP}}}}})["data"]
+        print("内部テストのグループを作りました:", g["attributes"]["name"])
+    have = get(f"betaGroups/{g['id']}/betaTesters?limit=50")["data"]
+    if have:
+        print(f"グループ「{g['attributes']['name']}」のテスター: {len(have)}人（もう入っています）")
+        return
+    ts = get("betaTesters?limit=10")["data"]
+    if len(ts) != 1:
+        raise SystemExit(f"このチームのテスターが {len(ts)} 人いて、だれを入れるか決められません（App Store Connect の画面で入れてください）")
+    call("POST", f"betaGroups/{g['id']}/relationships/betaTesters", {"data": [{"type": "betaTesters", "id": ts[0]["id"]}]})
+    print(f"グループ「{g['attributes']['name']}」にテスターを入れました（Apple から招待のメールが届きます）")
+
+
 def show():
     v = get(f"apps/{APP}/appStoreVersions?filter[platform]=IOS&limit=1")["data"][0]  # いちばん新しい版
     print("版:", v["attributes"]["versionString"], v["attributes"]["appStoreState"])
@@ -233,4 +257,6 @@ if __name__ == "__main__":
         check()
     elif "--submit" in args:
         submit()
+    elif "--testflight" in args:
+        testflight()
     show()
