@@ -166,7 +166,31 @@ class BounceViewController: CAPBridgeViewController {
         }
         webView?.backgroundColor = paper
         webView?.scrollView.backgroundColor = paper
+        // 読み込みの途中で、白い紙（WebKit のいつもの背景）を出さず、上の色を見せる
+        webView?.isOpaque = false
+        view.backgroundColor = paper
 
+        showCover()
+        webView?.configuration.userContentController.add(ReadyHandler { [weak self] in self?.hideCover() }, name: "appReady")
+        // ページが読み込み直されたときも、ロゴを出す。長くバックグラウンドにいると、iPhone がページの中身を
+        // 片づけることがあり、戻ったときに Capacitor が読み込み直す。そのあいだ白く固まって見えていたので、
+        // 起動のときと同じロゴを出し、準備ができたら同じ動きで消す（サインインのあとの読み込み直しも同じ）
+        if let wv = webView {
+            let w = LoadWatcher { [weak self] in self?.reloading() }
+            wv.addObserver(w, forKeyPath: "loading", options: [.new], context: nil)
+            watcher = w
+        }
+    }
+
+    private var watcher: LoadWatcher?
+
+    deinit {
+        if let w = watcher { webView?.removeObserver(w, forKeyPath: "loading") }
+    }
+
+    // 起動画面と同じ絵を、ページの上にかぶせる（4秒たっても知らせが来なければ消す）
+    private func showCover() {
+        if cover != nil { return }
         let c = UIImageView(image: UIImage(named: "Splash"))
         c.contentMode = .scaleAspectFill      // 起動画面（LaunchScreen.storyboard）と同じ出し方
         c.translatesAutoresizingMaskIntoConstraints = false
@@ -178,8 +202,14 @@ class BounceViewController: CAPBridgeViewController {
             c.trailingAnchor.constraint(equalTo: view.trailingAnchor),
         ])
         cover = c
-        webView?.configuration.userContentController.add(ReadyHandler { [weak self] in self?.hideCover() }, name: "appReady")
+        NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(hideCoverLate), object: nil)
         perform(#selector(hideCoverLate), with: nil, afterDelay: 4)
+    }
+
+    // アプリの中のページ（capacitor://localhost）を読み込み始めたとき
+    private func reloading() {
+        guard let wv = webView, wv.isLoading, wv.url?.host == "localhost" else { return }
+        showCover()
     }
 
     @objc private func hideCoverLate() { hideCover() }
@@ -204,6 +234,17 @@ class ReadyHandler: NSObject, WKScriptMessageHandler {
     init(_ onReady: @escaping () -> Void) { self.onReady = onReady }
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         onReady()
+    }
+}
+
+// ページの読み込みが始まったかを見張る係（画面とは別にする。WKWebView の loading の変化を受ける）
+class LoadWatcher: NSObject {
+    let onChange: () -> Void
+    init(_ onChange: @escaping () -> Void) { self.onChange = onChange }
+    override func observeValue(forKeyPath keyPath: String?, of object: Any?,
+                               change: [NSKeyValueChangeKey: Any]?, context: UnsafeMutableRawPointer?) {
+        let f = onChange
+        DispatchQueue.main.async { f() }
     }
 }
 
