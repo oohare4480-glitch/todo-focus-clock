@@ -103,6 +103,35 @@ print(f"権限のファイルを {n} か所の設定に書きました")
 if n == 0:
     sys.exit("アプリの設定（PRODUCT_BUNDLE_IDENTIFIER）が見つかりません")
 PY
+# 画面の端までスクロールしたとき、止まらずに弾むようにする（SNS のアプリのような、ばねの手ごたえ）。
+# Capacitor は画面（webView）を作るときに弾まないようにしている（CAPBridgeViewController の
+# scrollView.bounces = false）ので、作り終わったところ（capacitorDidLoad）で元に戻す小さな部品を足し、
+# アプリの画面にそれを使う。Capacitor 8 の見本では、画面は SceneDelegate.swift の中で作っている。
+# 部品の名前をまちがえると Xcode が止まるので、動かしてから気づくことはない
+python3 - "$APPDIR/SceneDelegate.swift" <<'SWIFTPATCH'
+import sys
+path = sys.argv[1]
+s = open(path, encoding="utf-8").read()
+old = "window?.rootViewController = CAPBridgeViewController()"
+if s.count(old) != 1 or s.count("import Capacitor\n") != 1:
+    sys.exit("SceneDelegate.swift の作りが変わっていて、弾むスクロールを入れられません:\n" + s)
+s = s.replace("import Capacitor\n", "import Capacitor\nimport WebKit\n")
+s = s.replace(old, "window?.rootViewController = BounceViewController()")
+s += """
+// 画面の端までスクロールしたとき、止まらずに弾むようにする（build_ios.sh が足したもの）。
+// alwaysBounceVertical … 中身が短くて動かない画面でも、引っぱると弾むようにする
+class BounceViewController: CAPBridgeViewController {
+    override func capacitorDidLoad() {
+        super.capacitorDidLoad()
+        webView?.scrollView.bounces = true
+        webView?.scrollView.alwaysBounceVertical = true
+    }
+}
+"""
+open(path, "w", encoding="utf-8").write(s)
+print("弾むスクロールを入れました（SceneDelegate.swift）")
+SWIFTPATCH
+cp "$APPDIR/SceneDelegate.swift" "$LOGS/SceneDelegate.swift"
 # アプリの ID が App Store Connect のものと同じか
 grep -q "PRODUCT_BUNDLE_IDENTIFIER = $BUNDLE_ID;" "$PROJ/project.pbxproj" || { echo "アプリの ID が $BUNDLE_ID になっていません"; exit 1; }
 grep -o "IPHONEOS_DEPLOYMENT_TARGET = [0-9.]*" "$PROJ/project.pbxproj" | sort -u | tee "$LOGS/deploy-target.txt"

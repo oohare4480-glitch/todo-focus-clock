@@ -45,6 +45,7 @@
     --yoru:#DAD4EC;      /* 夜の帯 */
   }
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html{overscroll-behavior-x:none}   /* 画面の端で弾むのは縦だけ（横にはずれないように） */
   body{
     margin:0;padding:env(safe-area-inset-top) 18px calc(40px + env(safe-area-inset-bottom));
     background:var(--kami);color:var(--sumi);
@@ -206,6 +207,42 @@
   .fishTag.r5{background:#FFF4E0;border-color:#F0D9A8}
   .fishTag.r6{background:#FFE9F0;border-color:#F5BFD2;font-weight:700}
   .creelEmpty{font-size:11.5px;color:var(--usu)}
+
+  /* 集中の記録（時間とお金） */
+  .focusCard{margin-top:16px;background:var(--shiro);border-radius:16px;padding:13px 13px 14px;box-shadow:0 1px 3px rgba(42,36,56,.05)}
+  .fcHead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+  .fcTitle{font-family:"Kiwi Maru",serif;font-size:13px;white-space:nowrap}
+  .fcTabs{display:flex;background:var(--kami);border-radius:99px;padding:2px;flex-shrink:0}
+  .fcTab{font-family:inherit;font-size:11px;padding:5px 10px;border-radius:99px;border:none;background:transparent;color:var(--usu);cursor:pointer;touch-action:manipulation;transition:background .15s,color .15s}
+  .fcTab[aria-pressed="true"]{background:var(--shiro);color:var(--hari);font-weight:700;box-shadow:0 1px 2px rgba(42,36,56,.12)}
+  .fcNums{display:flex;gap:8px}
+  .fcNum{flex:1;min-width:0;border-radius:13px;padding:10px 11px 9px;background:#F6F4FF}
+  .fcNum.money{background:#EAF6F4}
+  .fcVal{display:block;font-family:"Kiwi Maru",serif;font-size:25px;line-height:1.25;color:var(--hari);font-variant-numeric:tabular-nums;white-space:nowrap;transform-origin:left center}
+  .fcNum.money .fcVal{color:#0F766E}
+  .fcVal small{font-size:12.5px;margin:0 1px}
+  .fcVal.pop{animation:fcPop .5s cubic-bezier(.34,1.56,.64,1)}
+  @keyframes fcPop{0%{transform:scale(1)}35%{transform:scale(1.09)}100%{transform:scale(1)}}
+  .fcLbl{display:block;font-size:10.5px;color:var(--usu);margin-top:2px}
+  .fcLike{font-size:11.5px;color:var(--sumi);margin:9px 2px 0;line-height:1.6}
+  .fcBars{display:flex;align-items:stretch;gap:6px;height:88px;margin:12px 2px 0}
+  .fcBar{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center}
+  .fcBar .v{font-size:9px;color:var(--usu);height:13px;line-height:13px;white-space:nowrap;font-variant-numeric:tabular-nums}
+  .fcBar .b{flex:1;width:100%;max-width:26px;display:flex;align-items:flex-end}
+  .fcBar .b i{display:block;width:100%;height:0;min-height:3px;border-radius:6px 6px 3px 3px;background:var(--yoru);transition:height .7s cubic-bezier(.34,1.56,.64,1)}
+  .fcBar.today .b i{background:var(--hari)}
+  .fcBar .d{font-size:10px;color:var(--usu);margin-top:4px;line-height:1}
+  .fcBar.today .d{color:var(--hari);font-weight:700}
+  .fcStreak{margin:12px 2px 0;font-size:12px;color:#C2410C}
+  .fcGoal{margin:11px 2px 0}
+  .fcGoalTxt{font-size:11px;color:var(--usu);margin-bottom:5px}
+  .fcGoalBar{height:7px;border-radius:99px;background:var(--kasumi);overflow:hidden}
+  .fcGoalBar i{display:block;height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,#8C6BC4,var(--hari));transition:width .9s cubic-bezier(.34,1.56,.64,1)}
+  .fcFoot{margin:10px 2px 0;font-size:11px;color:var(--usu);line-height:1.6}
+  .fcEmpty{margin:10px 2px 0;font-size:11.5px;color:var(--usu);line-height:1.7}
+  .fcLike span,.fcFoot span{display:inline-block}   /* 折り返すのは、ひとまとまりの間だけ */
+  .fcLike:empty,.fcStreak:empty,.fcFoot:empty,.fcEmpty:empty{display:none}
+  @media (prefers-reduced-motion: reduce){ .fcBar .b i,.fcGoalBar i{transition:none} .fcVal.pop{animation:none} }
 
   .rarityCard{margin-top:10px;background:var(--shiro);border-radius:16px;padding:4px 13px;box-shadow:0 1px 3px rgba(42,36,56,.05)}
   .rarityToggle{width:100%;display:flex;align-items:center;justify-content:space-between;background:none;border:none;padding:11px 0;font-family:"Kiwi Maru",serif;font-size:12.5px;color:var(--sumi);cursor:pointer}
@@ -483,6 +520,30 @@
         </div>
       </div>
 
+      <div class="focusCard" id="focusCard">
+        <div class="fcHead">
+          <span class="fcTitle" data-i18n="focusTitle">集中の記録</span>
+          <div class="fcTabs">
+            <button class="fcTab" data-span="day" aria-pressed="false" data-i18n="focusDay">今日</button>
+            <button class="fcTab" data-span="week" aria-pressed="true" data-i18n="focusWeek">7日間</button>
+            <button class="fcTab" data-span="all" aria-pressed="false" data-i18n="focusAll">これまで</button>
+          </div>
+        </div>
+        <div class="fcNums">
+          <div class="fcNum"><span class="fcVal" id="fcTime">0分</span><span class="fcLbl" data-i18n="focusTimeLbl">集中した時間</span></div>
+          <div class="fcNum money"><span class="fcVal" id="fcKept">¥0</span><span class="fcLbl" data-i18n="focusKeptLbl">守ったお金</span></div>
+        </div>
+        <div class="fcLike" id="fcLike"></div>
+        <div class="fcBars" id="fcBars" aria-hidden="true"></div>
+        <div class="fcStreak" id="fcStreak"></div>
+        <div class="fcGoal">
+          <div class="fcGoalTxt" id="fcGoalTxt"></div>
+          <div class="fcGoalBar"><i id="fcGoalFill"></i></div>
+        </div>
+        <div class="fcFoot" id="fcFoot"></div>
+        <p class="fcEmpty" id="fcEmpty"></p>
+      </div>
+
       <div class="creel">
         <div class="creelHead">
           <span data-i18n="creelLabel">びく（釣った魚）</span>
@@ -646,6 +707,29 @@
       caughtState: "釣れました",
       caughtSubPaid: rarity => `${rarity} ／ お金はかかりませんでした`,
       caughtNote: "びくに入りました。",
+      focusTitle: "集中の記録",
+      focusDay: "今日", focusWeek: "7日間", focusAll: "これまで",
+      focusTimeLbl: "集中した時間", focusKeptLbl: "守ったお金",
+      focusEmpty: "お金をかけて糸を垂らし、釣りあげると、集中した時間と守ったお金が ここにたまっていきます。（記録は この版から始まります）",
+      focusNone: "この期間の記録は まだありません",
+      wdays: ["日","月","火","水","木","金","土"],
+      uH: "時間", uM: "分", uSep: "",
+      likeTime: [[5*3600000, n => `新幹線で東京⇔大阪 ${n}往復ぶん`], [2*3600000, n => `映画${n}本ぶん`], [25*60000, n => `ポモドーロ${n}回ぶん`]],
+      likeYen: [[10000, n => `回らないお寿司${n}回ぶん`], [1000, n => `ラーメン${n}杯ぶん`]],
+      likeHead: "たとえると",
+      likeSep: "・",
+      streakOn: n => n > 1 ? `🔥 ${n}日つづけて集中しています` : "🔥 今日は集中できました。あしたも釣ると 2日つづきます",
+      streakKeep: n => `🔥 ${n}日つづいています。今日も釣ると ${n+1}日に`,
+      goalNext: (h, left) => `次の目標「合計${h}時間」まで あと${left}`,
+      goalDone: h => `合計${h}時間を 達成しました`,
+      goalHit: h => `🎉 合計${h}時間 達成！`,
+      footCount: (ok, lost) => `釣れた ${ok}回 ・ 糸が切れた ${lost}回`,
+      footPaid: y => `払ったお金 ¥${y.toLocaleString()}`,
+      footBest: d => `いちばん長い集中 ${d}`,
+      footSep: " ／ ",
+      caughtNoteStats: (d, y) => `今日は ${d} 集中して、¥${y.toLocaleString()} 守りました。`,
+      leftNoteStats: d => `それでも ${d} 集中できました。`,
+      noteSep: "",
       snappedState: "糸が切れました",
       lostBig: name => `${name} を 失いました`,
       lostSubPaid: yen => `¥${yen.toLocaleString()} が引き落とされます`,
@@ -794,6 +878,29 @@
       caughtState: "Caught it!",
       caughtSubPaid: rarity => `${rarity} / You weren't charged`,
       caughtNote: "Added to your creel.",
+      focusTitle: "Focus record",
+      focusDay: "Today", focusWeek: "7 days", focusAll: "All time",
+      focusTimeLbl: "Time focused", focusKeptLbl: "Money kept",
+      focusEmpty: "Cast with a paid worm and land the catch — the time you focused and the money you kept will add up here. (Records start with this version.)",
+      focusNone: "Nothing in this period yet",
+      wdays: ["Su","Mo","Tu","We","Th","Fr","Sa"],
+      uH: "h", uM: "m", uSep: " ",
+      likeTime: [[5*3600000, n => `${n} Tokyo–Osaka bullet-train round trip${n>1?"s":""}`], [2*3600000, n => `${n} movie${n>1?"s":""}`], [25*60000, n => `${n} pomodoro${n>1?"s":""}`]],
+      likeYen: [[10000, n => `${n} sushi dinner${n>1?"s":""}`], [1000, n => `${n} bowl${n>1?"s":""} of ramen`]],
+      likeHead: "That's like",
+      likeSep: " · ",
+      streakOn: n => n > 1 ? `🔥 ${n}-day focus streak` : "🔥 You focused today. Fish again tomorrow for a 2-day streak",
+      streakKeep: n => `🔥 ${n}-day streak — fish today to make it ${n+1}`,
+      goalNext: (h, left) => `Next goal: ${h} h in total — ${left} to go`,
+      goalDone: h => `You reached ${h} hours in total`,
+      goalHit: h => `🎉 ${h} hours in total!`,
+      footCount: (ok, lost) => `${ok} landed · ${lost} snapped`,
+      footPaid: y => `¥${y.toLocaleString()} paid`,
+      footBest: d => `Longest focus: ${d}`,
+      footSep: " / ",
+      caughtNoteStats: (d, y) => `Today: ${d} focused, ¥${y.toLocaleString()} kept.`,
+      leftNoteStats: d => `You still focused for ${d}.`,
+      noteSep: " ",
       snappedState: "Line snapped",
       lostBig: name => `Lost the ${name}`,
       lostSubPaid: yen => `¥${yen.toLocaleString()} will be charged`,
@@ -1565,6 +1672,162 @@
   const PULL_WINDOW = 10000;
   const canPull = () => cast && (Date.now() - cast.startedAt) < PULL_WINDOW;
 
+  // ── 集中の記録（時間とお金）──────────────────
+  // お金をかけた釣り1回ごとに、集中した長さ・かけた金額・結果を残し、
+  // 「集中した時間」と「守ったお金」（釣りあげて、払わずにすんだ金額）として見せる。
+  // 1.2 から残し始めた（それより前の釣りは、魚の名前しか残っていない）。ためし釣りは残さない。
+  // サインイン中は、ほかの記録と一緒にサーバーへ送る（SYNC_KEYS の "tsuriLog"）。
+  //   { id: 釣りの番号, at: 垂らした時刻, ms: 集中した長さ, h: ワームの時間, yen: かけた金額,
+  //     r: "ok"（釣れた）か "lost"（画面を離れて糸が切れた）, fish: 釣れた魚 }
+  // 日付は、釣りが終わった時刻（at + ms）で分ける（夜中をまたいでも、終わった日の記録になる）。
+  const lstore = {
+    load(){ try{ const a = JSON.parse(localStorage.getItem("tsuriLog") || "[]"); return Array.isArray(a) ? a : []; }catch(e){ return []; } },
+    save(v){ try{ localStorage.setItem("tsuriLog", JSON.stringify(v)); }catch(e){} }
+  };
+  let focusLog = lstore.load();
+  let focusSpan = "week";
+  const HOUR = 3600000;
+  const GOALS_H = [1,3,5,10,20,30,50,100,200,300,500,1000,2000,3000,5000,10000];
+  const endOf = x => (+x.at || 0) + Math.max(0, +x.ms || 0);
+
+  function logFocus(rec){
+    if(!rec.yen) return;
+    rec.id = rec.id || ("l_" + rec.at);
+    if(focusLog.some(x => x.id === rec.id)) return;
+    focusLog.push(rec);
+    lstore.save(focusLog);
+  }
+  const dayKey = t => { const d = new Date(t); return d.getFullYear()*10000 + (d.getMonth()+1)*100 + d.getDate(); };
+  function dayStart(back){ const d = new Date(); d.setHours(0,0,0,0); d.setDate(d.getDate() - back); return d; }
+  function focusStats(from){
+    const s = { ms:0, kept:0, paid:0, ok:0, lost:0, best:0 };
+    for(const x of focusLog){
+      if(!(endOf(x) >= from)) continue;
+      const ms = Math.max(0, +x.ms || 0), yen = Math.max(0, +x.yen || 0);
+      s.ms += ms;
+      if(x.r === "ok"){ s.ok++; s.kept += yen; if(ms > s.best) s.best = ms; }
+      else{ s.lost++; s.paid += yen; }
+    }
+    return s;
+  }
+  // 何日つづけて釣りあげたか（今日がまだなら、きのうまでの分を数える）
+  function focusStreak(){
+    const days = new Set(focusLog.filter(x => x.r === "ok").map(x => dayKey(endOf(x))));
+    const d = new Date(); d.setHours(12,0,0,0);
+    const today = days.has(dayKey(d.getTime()));
+    if(!today) d.setDate(d.getDate() - 1);
+    let n = 0;
+    while(days.has(dayKey(d.getTime()))){ n++; d.setDate(d.getDate() - 1); }
+    return { n, today };
+  }
+  function goalOf(ms){
+    let prev = 0;
+    for(const g of GOALS_H){ if(ms < g*HOUR) return { prev, next:g }; prev = g; }
+    return { prev, next:null };
+  }
+  function durParts(ms){ const m = Math.floor(Math.max(0, ms) / 60000); return [Math.floor(m/60), m % 60]; }
+  function fmtDur(ms){ const [h, m] = durParts(ms); return h ? (m ? h + T.uH + T.uSep + m + T.uM : h + T.uH) : m + T.uM; }
+  function fmtDurBig(ms){
+    const [h, m] = durParts(ms), H = `${h}<small>${T.uH}</small>`, M = `${m}<small>${T.uM}</small>`;
+    return h ? (m ? H + T.uSep + M : H) : M;
+  }
+  const fmtDurShort = ms => ms >= HOUR ? (+(ms / HOUR).toFixed(1)) + T.uH : Math.floor(ms / 60000) + T.uM;
+  const fmtYenBig = y => `<small>¥</small>${Math.round(y).toLocaleString()}`;
+  // ひとまとまりずつ <span> に入れて、区切りの所でだけ折り返すようにする
+  const spans = (parts, sep) => parts.map(x => `<span>${esc(x)}</span>`).join(esc(sep));
+  // 「たとえると 映画2本ぶん・ラーメン5杯ぶん」
+  function likeHTML(ms, yen){
+    const parts = [];
+    const t = T.likeTime.find(([u]) => ms >= u); if(t) parts.push(t[1](Math.floor(ms / t[0])));
+    const y = T.likeYen.find(([u]) => yen >= u); if(y) parts.push(y[1](Math.floor(yen / y[0])));
+    return parts.length ? esc(T.likeHead) + " " + spans(parts, T.likeSep) : "";
+  }
+
+  // 数字を、前の値から新しい値まで0.7秒で数え上げる（動きを減らす設定なら、すぐ出す）
+  const calm = () => !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
+  function countTo(el, to, fmt, opt){
+    const from = opt.fromZero ? 0 : (+el.dataset.v || 0);
+    el.dataset.v = to;
+    const tok = el._tok = (el._tok || 0) + 1;
+    if(!opt.animate || from === to || calm() || document.hidden){ el.innerHTML = fmt(to); return; }
+    const t0 = performance.now(), dur = 700;
+    el.innerHTML = fmt(from);
+    const step = now => {
+      if(el._tok !== tok) return;
+      const p = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - p, 3);
+      el.innerHTML = fmt(from + (to - from) * e);
+      if(p < 1) requestAnimationFrame(step);
+      else{ el.classList.remove("pop"); void el.offsetWidth; el.classList.add("pop"); }
+    };
+    requestAnimationFrame(step);
+    // 画面が裏に回って動きが止まっても、最後の数字にはそろえる
+    setTimeout(()=>{ if(el._tok === tok) el.innerHTML = fmt(to); }, dur + 150);
+  }
+
+  // opt.animate … 数字を数え上げる / opt.fromZero … 0 から数え上げ、棒と目標の線も0からのばす
+  function renderFocus(opt){
+    opt = opt || {};
+    const from = focusSpan === "day" ? dayStart(0).getTime() : focusSpan === "week" ? dayStart(6).getTime() : 0;
+    const s = focusStats(from), all = focusSpan === "all" ? s : focusStats(0);
+    countTo($("fcTime"), s.ms, fmtDurBig, opt);
+    countTo($("fcKept"), s.kept, fmtYenBig, opt);
+    $("fcLike").innerHTML = likeHTML(s.ms, s.kept);
+
+    // この7日の棒（いちばん右が今日）
+    const box = $("fcBars");
+    if(!box.children.length){
+      box.innerHTML = Array.from({length:7}, () => `<div class="fcBar"><span class="v"></span><span class="b"><i></i></span><span class="d"></span></div>`).join("");
+    }
+    const days = [];
+    for(let i = 6; i >= 0; i--){ const d = dayStart(i); days.push({ key: dayKey(d.getTime()), wd: d.getDay(), ms: 0 }); }
+    const byKey = new Map(days.map(x => [x.key, x]));
+    for(const x of focusLog){ const b = byKey.get(dayKey(endOf(x))); if(b) b.ms += Math.max(0, +x.ms || 0); }
+    const max = Math.max(HOUR, ...days.map(x => x.ms));
+    const grow = opt.fromZero && !calm() && !document.hidden;
+    [...box.children].forEach((el, i) => {
+      const x = days[i], bar = el.querySelector("i");
+      el.classList.toggle("today", i === 6);
+      el.querySelector(".v").textContent = x.ms >= 60000 ? fmtDurShort(x.ms) : "";
+      el.querySelector(".d").textContent = T.wdays[x.wd];
+      if(grow){ bar.style.transition = "none"; bar.style.height = "0%"; void bar.offsetHeight; bar.style.transition = ""; }
+      bar.style.transitionDelay = grow ? (i * 45) + "ms" : "0ms";
+      bar.style.height = (x.ms / max * 100).toFixed(1) + "%";
+    });
+
+    // つづけた日数
+    const st = focusStreak();
+    $("fcStreak").textContent = st.n ? (st.today ? T.streakOn(st.n) : T.streakKeep(st.n)) : "";
+
+    // 次の目標（これまでの合計で見る）
+    const g = goalOf(all.ms);
+    $("fcGoalTxt").textContent = g.next ? T.goalNext(g.next, fmtDur(g.next * HOUR - all.ms)) : T.goalDone(g.prev);
+    const fill = g.next ? (all.ms - g.prev * HOUR) / ((g.next - g.prev) * HOUR) * 100 : 100;
+    const gf = $("fcGoalFill");
+    if(grow){ gf.style.transition = "none"; gf.style.width = "0%"; void gf.offsetWidth; gf.style.transition = ""; }
+    gf.style.width = Math.max(0, Math.min(100, fill)).toFixed(1) + "%";
+
+    // 回数・払ったお金・いちばん長い集中
+    const foot = [];
+    if(s.ok || s.lost) foot.push(T.footCount(s.ok, s.lost));
+    if(s.paid) foot.push(T.footPaid(s.paid));
+    if(s.best && focusSpan !== "day") foot.push(T.footBest(fmtDur(s.best)));
+    if(!foot.length && focusLog.length) foot.push(T.focusNone);
+    $("fcFoot").innerHTML = spans(foot, T.footSep);
+    $("fcEmpty").textContent = focusLog.length ? "" : T.focusEmpty;
+  }
+
+  document.querySelectorAll(".fcTab").forEach(b => {
+    b.onclick = () => {
+      focusSpan = b.dataset.span;
+      document.querySelectorAll(".fcTab").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+      renderFocus({ animate: true });
+    };
+  });
+  // 「つり」を開いたときは、数字を0から数え上げ、棒と目標の線をのばして見せる
+  document.querySelector('.tab[data-page="fish"]').addEventListener("click", () => renderFocus({ animate: true, fromZero: true }));
+  // 日付が変わっていることがあるので、アプリに戻ってきたら作り直す
+  document.addEventListener("visibilitychange", () => { if(document.visibilityState === "visible") renderFocus({}); });
+
   // ── Stripe連携(Forfeit型: 失敗したときだけ課金) ─────────
   // 事前に課金はしない。開始時にサーバーへセッションを作ってもらい、
   // 成功したら/success、途中で画面を離れたら/failをサーバーに知らせる。
@@ -2271,6 +2534,10 @@
     creel.push(got);
     fstore.save(creel);
     const yen = cast.yen, sessionId = cast.sessionId;
+    // 集中の記録に残す（ためし釣りは残さない）。これまでの合計が目標をこえたら、ひとこと出す
+    const before = focusStats(0).ms;
+    logFocus({ id: sessionId, at: cast.startedAt, ms: cast.ms, h: cast.hours, yen, r: "ok", fish: got.name });
+    const hit = GOALS_H.filter(g => before < g * HOUR && g * HOUR <= focusStats(0).ms).pop();
     // 成功: お金は一切動かない。サーバーには記録のためだけに知らせる(失敗しても釣果には影響しない)。
     api(`/api/sessions/${sessionId}/success`, {}).catch(e=>console.warn("success report failed", e));
     cast = null;
@@ -2284,7 +2551,13 @@
     $("pondSub").textContent = yen ? T.caughtSubPaid(rname(got.rarity)) : rname(got.rarity);
     $("castBtn").style.display = "";
     $("pullBtn").style.display = "none";
-    $("fishNote").textContent = T.caughtNote;
+    if(yen){
+      const today = focusStats(dayStart(0).getTime());
+      $("fishNote").textContent = [hit ? T.goalHit(hit) : "", T.caughtNote, T.caughtNoteStats(fmtDur(today.ms), today.kept)].filter(Boolean).join(T.noteSep);
+    }else{
+      $("fishNote").textContent = T.caughtNote;
+    }
+    renderFocus({ animate: true });
   }
 
   function snap(){
@@ -2301,6 +2574,9 @@
     cancelCastAnim();
     staging = false;
     const yen = cast.yen, nm = cast.name, sessionId = cast.sessionId;
+    // 集中の記録に残す（画面を離れるまでの長さ。ためし釣りは残さない）
+    const focused = Math.max(0, Math.min(Date.now() - cast.startedAt, cast.ms));
+    logFocus({ id: sessionId, at: cast.startedAt, ms: focused, h: cast.hours, yen, r: "lost" });
     // 失敗: ここで初めて課金される。ページが閉じられる可能性が高い瞬間なので sendBeacon で送る。
     if(sessionId) beaconFail(sessionId);
     cast = null;
@@ -2314,7 +2590,8 @@
     $("pondSub").textContent = yen ? T.lostSubPaid(yen) : T.lostSubTrial;
     $("castBtn").style.display = "";
     $("pullBtn").style.display = "none";
-    $("fishNote").textContent = T.leftNote;
+    $("fishNote").textContent = T.leftNote + (yen && focused >= 60000 ? T.noteSep + T.leftNoteStats(fmtDur(focused)) : "");
+    renderFocus({});
   }
 
   document.addEventListener("visibilitychange", ()=>{
@@ -2335,6 +2612,7 @@
   };
 
   drawWorms(); drawPond(); drawCreel();
+  renderFocus({});
   renderTodos();
   renderMySets();
   checkAutoMySet();
@@ -2359,10 +2637,10 @@
   })();
 
   // ── アカウント同期(Sign in with Apple) ──────────────────
-  // 予定・やることリスト・マイセット・釣った魚・決済用deviceIdを、まとめて1つのJSONとして
+  // 予定・やることリスト・マイセット・釣った魚・集中の記録・決済用deviceIdを、まとめて1つのJSONとして
   // サーバー(tsuri-server の /api/sync)に保存/復元する。ログインしていない間は何もしない。
   const ACCOUNT_KEY = "tsuriAccountId";
-  const SYNC_KEYS = ["ichinichi", "myClockSets", "myClockSetsAutoDate", "yarukoto", "tsuri", "tsuriDeviceId"];
+  const SYNC_KEYS = ["ichinichi", "myClockSets", "myClockSetsAutoDate", "yarukoto", "tsuri", "tsuriDeviceId", "tsuriLog"];
   const getAccountId = () => localStorage.getItem(ACCOUNT_KEY);
 
   function collectSyncData(){
@@ -2420,6 +2698,9 @@
       (a) => a
     ));
     merged.tsuri = JSON.stringify(mergeAppendOnly(parseArr(local.tsuri), parseArr(server.tsuri)));
+    // 集中の記録は、釣りの番号(id)で重ならないように合わせ、垂らした順に並べる
+    merged.tsuriLog = JSON.stringify(mergeById(parseArr(local.tsuriLog), parseArr(server.tsuriLog), (a) => a)
+      .sort((a, b) => (a.at || 0) - (b.at || 0)));
     return merged;
   }
   async function pushSync(){
