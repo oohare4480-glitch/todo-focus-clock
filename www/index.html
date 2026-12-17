@@ -75,9 +75,11 @@
   svg.dial{width:100%;height:100%;display:block;overflow:visible;touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
   .ring{cursor:grab}
   .dialbox.turning .ring{cursor:grabbing}
-  .dialbox{transition:transform .22s cubic-bezier(.3,.7,.4,1.3)}
-  .dialbox.turning{transform:scale(1.025)}
-  .dialbox.holding{transform:scale(.985);transition-duration:.25s}
+  .dialbox{transition:transform .25s ease}
+  .dialbox.holding{transform:scale(.985)}
+  /* つかんだ瞬間だけ、ぽんと膨らんで戻る（回しているあいだは大きさを変えない。描き直しが重くならないように） */
+  .dialbox.grabbed{animation:grabPop .32s cubic-bezier(.3,.7,.4,1.2)}
+  @keyframes grabPop{0%{transform:scale(.985)}45%{transform:scale(1.03)}100%{transform:none}}
   .turnHint{margin:9px 0 0;text-align:center;font-size:11px;color:var(--usu);letter-spacing:.04em}
   .turnHint b{color:var(--hari);font-weight:700;font-variant-numeric:tabular-nums}
   .seg{cursor:pointer;transition:opacity .15s}
@@ -423,7 +425,7 @@
   .born{animation:born .42s cubic-bezier(.2,.8,.3,1.15)}
   @keyframes born{from{opacity:0;transform:translateY(-8px) scale(.97)}to{opacity:1;transform:none}}
   .gone{opacity:0;transform:translateX(28px);margin-top:0!important;margin-bottom:0!important;padding-top:0!important;padding-bottom:0!important;transition:height .28s ease,opacity .2s ease,transform .28s ease,margin .28s ease,padding .28s ease!important}
-  @media (prefers-reduced-motion:reduce){*{transition:none!important}.viewIn,.born,.memoEd.slideIn,.memoEd.slideOut{animation:none!important}.dialbox.turning,.dialbox.holding{transform:none}}
+  @media (prefers-reduced-motion:reduce){*{transition:none!important}.viewIn,.born,.memoEd.slideIn,.memoEd.slideOut{animation:none!important}.dialbox.holding{transform:none}.dialbox.grabbed{animation:none}}
 
   /* ダークモード（iPhone の「設定」→「画面表示と明るさ」→「ダーク」。夜だけ自動で切り替える設定もある）
      名前のついた色（--kami など）を暗い色に置きかえ、直接書いてある色だけ、ここで上書きする。
@@ -1640,10 +1642,21 @@
     return d >= R_IN - 6 && d <= R_OUT + 6;
   }
   // マウスは押したらすぐ回せる。指（iPhone）は、スクロールしようとしてまちがえて回さないように、
-  // 少し長押ししてから回す（長押しが決まったら、ブルッと知らせて円を少し大きくする）。
-  // 長押しの前に指が動いたら、ふつうのスクロールにする
+  // 少し長押ししてから回す（長押しが決まったら、ブルッと知らせて円をぽんと膨らませる）。
+  // 長押しの前に指が動いたら、ふつうのスクロールにする。
+  // iPhone では、指を置いてから少したつと、ページの側（preventDefault）からはスクロールを止められないので、
+  // つかんでいるあいだは iPhone の側でスクロールを止めてもらう（Notice.lockScroll）
   const HOLD_MS = 280, SLOP = 10;
-  let hold = null;
+  let hold = null, scrollLocked = false, drawQueued = false;
+  function lockScroll(on){
+    if(scrollLocked === on) return;
+    scrollLocked = on;
+    const N = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Notice;
+    if(N && typeof N.lockScroll === "function") N.lockScroll({ lock: on }).catch(()=>{});
+  }
+  // 万一、指を離した知らせが来なくても、次に画面に触ったときや、アプリを離れたときにスクロールを戻す
+  document.addEventListener("touchstart", ()=>{ if(scrollLocked && !drag) lockScroll(false); }, { passive: true, capture: true });
+  document.addEventListener("visibilitychange", ()=>{ if(document.visibilityState === "hidden") lockScroll(false); });
   dialEl.addEventListener("pointerdown", ev=>{
     if(ev.pointerType === "touch" || !inRing(ev)) return;
     drag = { moved: 0, last: angleMin(ev), pointerId: ev.pointerId };
@@ -1660,7 +1673,13 @@
       boxEl.classList.remove("holding");
       drag = { moved: 0, last: angleMin(hold), pointerId: null };
       hold = null;
+      lockScroll(true);
       boxEl.classList.add("turning");
+      if(!reduceMotion()){
+        boxEl.classList.remove("grabbed");
+        void boxEl.offsetWidth;
+        boxEl.classList.add("grabbed");
+      }
       buzz("grab");
       showTurn();
     }, HOLD_MS) };
@@ -1678,7 +1697,7 @@
     ev.preventDefault();   // 回しているあいだは、画面をスクロールさせない
     turnTo(t);
   }, { passive: false });
-  const touchEnd = ()=>{ cancelHold(); if(drag && drag.pointerId == null) endDrag(); };
+  const touchEnd = ()=>{ cancelHold(); if(drag && drag.pointerId == null) endDrag(); lockScroll(false); };
   dialEl.addEventListener("touchend", touchEnd);
   dialEl.addEventListener("touchcancel", touchEnd);
   function cancelHold(){
@@ -1699,14 +1718,21 @@
     drag.last = now;
     drag.moved += Math.abs(step);
     turn = wrapMin(turn + step);
-    drawDial(); drawNow(); showTurn();
+    // 指の知らせは1コマに何回も来ることがあるので、描き直しは1コマに1回にまとめる
+    if(drawQueued) return;
+    drawQueued = true;
+    requestAnimationFrame(()=>{
+      drawQueued = false;
+      if(!drag) return;
+      drawDial(); drawNow(); showTurn();
+    });
   }
   function endDrag(){
     if(!drag) return;
     const wasTap = drag.moved < 4;
     const pointerId = drag.pointerId;
     drag = null;
-    boxEl.classList.remove("turning");
+    boxEl.classList.remove("turning", "grabbed");
     try{ if(pointerId != null && dialEl.hasPointerCapture(pointerId)) dialEl.releasePointerCapture(pointerId); }catch(e){}
     if(wasTap){ turn = 0; showTurn(); render(); return; }
     const snap = Math.round(turn / 5) * 5;

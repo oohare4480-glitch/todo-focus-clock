@@ -266,7 +266,19 @@ public class NoticePlugin: CAPPlugin, CAPBridgedPlugin, NotificationHandlerProto
         CAPPluginMethod(name: "askAlarm", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "setAlarms", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "tap", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "lockScroll", returnType: CAPPluginReturnPromise),
     ]
+
+    // 円の時計を指で回しているあいだだけ、ページのスクロールを止める。
+    // iPhone では、指を置いてから少したつと、ページ（JavaScript）の側からはスクロールを止められない
+    // （長押しのあとに回すと、ページが指といっしょに動いて、円がカクカクしか回らなかった）
+    @objc func lockScroll(_ call: CAPPluginCall) {
+        let lock = call.getBool("lock") ?? false
+        DispatchQueue.main.async {
+            self.bridge?.webView?.scrollView.isScrollEnabled = !lock
+            call.resolve()
+        }
+    }
 
     // スイッチを切りかえたときなどに、指に小さな手ごたえ（ブルッ）を返す
     @objc func tap(_ call: CAPPluginCall) {
