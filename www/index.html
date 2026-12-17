@@ -1350,6 +1350,7 @@
   let pickedColor = COLORS[0];
   let selected = -1;
   let turn = 0;
+  let drawnTurn = 0;   // 円の色の帯を、どれだけずらした形で描いたか（回しているあいだは、描き直さずに帯ごと回すため）
   const wrapMin = m => ((m % 1440) + 1440) % 1440;
   const shifted = it => ({ ...it, from: wrapMin(it.from + turn), to: wrapMin(it.to + turn) });
 
@@ -1377,6 +1378,7 @@
     let s = "";
     s += `<circle class="ring" cx="${CX}" cy="${CY}" r="${(R_OUT+R_IN)/2}" fill="none" stroke="var(--yoru)" stroke-width="${R_OUT-R_IN}" opacity=".45"/>`;
     s += `<path class="ring" d="${arcPath(360,1080)}" fill="var(--hiru)" opacity=".75"/>`;
+    s += `<g id="segs">`;
     items.map(shifted).forEach((it, i) => {
       pieces(it).forEach(([a,b]) => {
         if(b - a < 1) return;
@@ -1393,6 +1395,8 @@
         s += `<text class="segLabel" x="${tx}" y="${ty}" font-size="${fs}" transform="rotate(${rot.toFixed(2)} ${tx.toFixed(2)} ${ty.toFixed(2)})" text-anchor="middle" dominant-baseline="middle">${esc(it.name)}</text>`;
       }
     });
+    s += `</g>`;
+    drawnTurn = turn;
     for(let h=0; h<24; h++){
       const m = h*60, major = h%6===0;
       const [ax,ay] = toXY(R_OUT+3, m), [bx,by] = toXY(R_OUT+(major?11:7), m);
@@ -1636,8 +1640,8 @@
   const dialEl = $("dial"), boxEl = document.querySelector(".dialbox");
   let drag = null;
 
-  function angleMin(ev){
-    const r = dialEl.getBoundingClientRect();
+  function angleMin(ev, r){
+    r = r || (drag && drag.rect) || dialEl.getBoundingClientRect();
     const x = (ev.clientX - r.left) / r.width  * 400 - CX;
     const y = (ev.clientY - r.top ) / r.height * 400 - CY;
     const a = Math.atan2(y, x) + Math.PI/2;
@@ -1668,8 +1672,9 @@
   document.addEventListener("visibilitychange", ()=>{ if(document.visibilityState === "hidden") lockScroll(false); });
   dialEl.addEventListener("pointerdown", ev=>{
     if(ev.pointerType === "touch" || !inRing(ev)) return;
-    drag = { moved: 0, last: angleMin(ev), pointerId: ev.pointerId };
-    dialEl.setPointerCapture(ev.pointerId);
+    const rect = dialEl.getBoundingClientRect();
+    drag = { moved: 0, rect, last: angleMin(ev, rect), pointerId: ev.pointerId };
+    try{ dialEl.setPointerCapture(ev.pointerId); }catch(e){}
     boxEl.classList.add("turning");
   });
   dialEl.addEventListener("touchstart", ev=>{
@@ -1680,7 +1685,8 @@
     hold = { sx: t.clientX, sy: t.clientY, clientX: t.clientX, clientY: t.clientY, timer: setTimeout(()=>{
       if(!hold) return;
       boxEl.classList.remove("holding");
-      drag = { moved: 0, last: angleMin(hold), pointerId: null };
+      const rect = dialEl.getBoundingClientRect();
+      drag = { moved: 0, rect, last: angleMin(hold, rect), pointerId: null };
       hold = null;
       lockScroll(true);
       boxEl.classList.add("turning");
@@ -1703,9 +1709,8 @@
       return;
     }
     if(!drag || drag.pointerId != null) return;
-    ev.preventDefault();   // 回しているあいだは、画面をスクロールさせない
     turnTo(t);
-  }, { passive: false });
+  }, { passive: true });   // 待たせない受け方にする（止めると、指の知らせのたびに iPhone がページを待ってカクカクする）
   const touchEnd = ()=>{ cancelHold(); if(drag && drag.pointerId == null) endDrag(); lockScroll(false); };
   dialEl.addEventListener("touchend", touchEnd);
   dialEl.addEventListener("touchcancel", touchEnd);
@@ -1733,8 +1738,16 @@
     requestAnimationFrame(()=>{
       drawQueued = false;
       if(!drag) return;
-      drawDial(); drawNow(); showTurn();
+      spinSegs(); drawNow(); showTurn();
     });
+  }
+  // 回しているあいだは円を作り直さず、色の帯と名前をまとめて回すだけにする（iPhone で重くならないように）。
+  // 指を離したら、新しい時刻で描き直す
+  function spinSegs(){
+    const g = document.getElementById("segs");
+    if(!g){ drawDial(); return; }
+    const deg = wrapMin(turn - drawnTurn) / 4;
+    g.setAttribute("transform", `rotate(${deg.toFixed(2)} ${CX} ${CY})`);
   }
   function endDrag(){
     if(!drag) return;
