@@ -27,6 +27,7 @@ VERSION="$(tr -d '[:space:]' < "$ROOT/VERSION")"
 BUILD_NUMBER=$(( ${GITHUB_RUN_NUMBER:-0} + 10 ))
 ICON="$ROOT/appstore/app-icon-1024.png"      # App Store 用のアイコン（1024px・透明な部分なし。公開中のものと同じ絵）
 SPLASH="$ROOT/appstore/splash-2732.png"      # 起動した瞬間に出る画面。アプリの背景と同じ色の無地にする
+SPLASH_DARK="$ROOT/appstore/splash-2732-dark.png"   # ダークモードのときの起動画面（ページの暗い背景 #17151F の無地）
 
 case "$MODE" in convert|upload) ;; *) echo "使い方: build_ios.sh convert|upload"; exit 2;; esac
 rm -rf "$WORK" "$ROOT/ios"; mkdir -p "$LOGS"
@@ -76,6 +77,25 @@ cat > "$SET/Contents.json" <<'JSON'
 JSON
 # 起動画面は Capacitor の見本の絵が入っているので、アプリの背景色の無地に差し替える
 for F in "$APPDIR"/Assets.xcassets/Splash.imageset/*.png; do cp "$SPLASH" "$F"; done
+# ダークモードのときの起動画面も足す（明るい白っぽい画面が一瞬出ないように）。
+# 一覧（Contents.json）の画像それぞれに「ダークのとき用」の対を作る
+python3 - "$APPDIR/Assets.xcassets/Splash.imageset" "$SPLASH_DARK" <<'DARKSPLASH'
+import json, pathlib, shutil, sys
+box, dark = pathlib.Path(sys.argv[1]), sys.argv[2]
+c = json.loads((box / "Contents.json").read_text(encoding="utf-8"))
+imgs = c.get("images", [])
+if not imgs or any("filename" not in i or "appearances" in i for i in imgs):
+    sys.exit("起動画面の画像の作りが変わっていて、ダークモード用を足せません:\n" + json.dumps(c, ensure_ascii=False, indent=1))
+out = []
+for i in imgs:
+    name = pathlib.Path(i["filename"]).stem + "-dark.png"
+    shutil.copy(dark, box / name)
+    out += [i, dict(i, filename=name, appearances=[{"appearance": "luminosity", "value": "dark"}])]
+c["images"] = out
+(box / "Contents.json").write_text(json.dumps(c, indent=2), encoding="utf-8")
+print("ダークモードの起動画面を足しました:", ", ".join(x["filename"] for x in out))
+DARKSPLASH
+cp "$APPDIR/Assets.xcassets/Splash.imageset/Contents.json" "$LOGS/Splash-Contents.json"
 PL="$APPDIR/Info.plist"
 # ホーム画面の名前（名前に空白があるので、plutil で入れる）
 plutil -replace CFBundleDisplayName -string "$DISPLAY_NAME" "$PL"
@@ -120,11 +140,21 @@ s = s.replace(old, "window?.rootViewController = BounceViewController()")
 s += """
 // 画面の端までスクロールしたとき、止まらずに弾むようにする（build_ios.sh が足したもの）。
 // alwaysBounceVertical … 中身が短くて動かない画面でも、引っぱると弾むようにする
+// 読み込み中の背景の色は、iPhone がダークモードかどうかで変える（ページの --kami と同じ色）。
+// capacitor.config.json の backgroundColor には明るい色1つしか書けないので、ここで上書きする。
+// （読み込んだあと、引っぱったときに見える所の色は、WebKit がページの背景から決めてくれる）
 class BounceViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         super.capacitorDidLoad()
         webView?.scrollView.bounces = true
         webView?.scrollView.alwaysBounceVertical = true
+        let paper = UIColor { trait in
+            trait.userInterfaceStyle == .dark
+                ? UIColor(red: 0x17 / 255.0, green: 0x15 / 255.0, blue: 0x1F / 255.0, alpha: 1)
+                : UIColor(red: 0xF1 / 255.0, green: 0xEF / 255.0, blue: 0xF7 / 255.0, alpha: 1)
+        }
+        webView?.backgroundColor = paper
+        webView?.scrollView.backgroundColor = paper
     }
 }
 """

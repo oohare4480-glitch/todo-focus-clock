@@ -3,6 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<!-- iPhone がダークモードのときは、暗い色で表示する（色は下の style の「ダークモード」） -->
+<meta name="color-scheme" content="light dark">
 <title>To Do集中時計</title>
 <!-- 文字の形(フォント)はアプリの中に入れてある(tools/make_fonts.py で作る)。
      以前は Google Fonts からネットで読んでいたが、開いた直後に文字が何回にも分けて
@@ -43,6 +45,7 @@
     --kasumi:#E2DDEE;
     --hari:#6C5CE7;      /* 針 */
     --yoru:#DAD4EC;      /* 夜の帯 */
+    --hiru:#FFFFFF;      /* 昼の帯（時計の6時〜18時） */
   }
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   html{overscroll-behavior-x:none}   /* 画面の端で弾むのは縦だけ（横にはずれないように） */
@@ -116,6 +119,7 @@
   .tool{flex:1;font-size:12px;padding:11px;border-radius:12px;cursor:pointer;background:transparent;border:1px solid var(--kasumi);color:var(--usu);font-family:inherit;transition:transform .1s, background .15s;touch-action:manipulation}
   .tool:disabled{opacity:.4;cursor:not-allowed}
   .tool:active{transform:scale(.96);background:#F3F1FE}
+  #deleteAccountBtn{color:#C2410C;border-color:#C2410C}
 
   .viewBar{display:flex;gap:6px;margin:14px 0 12px}
   .vbtn{flex:1;font-family:"Kiwi Maru",serif;font-size:13px;padding:10px;border-radius:12px;border:1px solid var(--kasumi);background:var(--shiro);color:var(--usu);cursor:pointer}
@@ -215,11 +219,16 @@
   .fcTabs{display:flex;background:var(--kami);border-radius:99px;padding:2px;flex-shrink:0}
   .fcTab{font-family:inherit;font-size:11px;padding:5px 10px;border-radius:99px;border:none;background:transparent;color:var(--usu);cursor:pointer;touch-action:manipulation;transition:background .15s,color .15s}
   .fcTab[aria-pressed="true"]{background:var(--shiro);color:var(--hari);font-weight:700;box-shadow:0 1px 2px rgba(42,36,56,.12)}
-  .fcNums{display:flex;gap:8px}
+  .fcNums{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .fcNum.time{grid-column:1/-1}   /* 時間は横いっぱい。その下に、守ったお金と失ったお金を並べる */
   .fcNum{flex:1;min-width:0;border-radius:13px;padding:10px 11px 9px;background:#F6F4FF}
   .fcNum.money{background:#EAF6F4}
   .fcVal{display:block;font-family:"Kiwi Maru",serif;font-size:25px;line-height:1.25;color:var(--hari);font-variant-numeric:tabular-nums;white-space:nowrap;transform-origin:left center}
   .fcNum.money .fcVal{color:#0F766E}
+  .fcNum.lost{background:#FDEEF1}
+  .fcNum.lost .fcVal{color:#BE123C}
+  .fcNum.lost.zero{background:var(--kami)}          /* 失ったお金が0円のときは、目立たせない */
+  .fcNum.lost.zero .fcVal{color:var(--usu)}
   .fcVal small{font-size:12.5px;margin:0 1px}
   .fcVal.pop{animation:fcPop .5s cubic-bezier(.34,1.56,.64,1)}
   @keyframes fcPop{0%{transform:scale(1)}35%{transform:scale(1.09)}100%{transform:scale(1)}}
@@ -293,6 +302,46 @@
 
   footer{margin-top:30px;text-align:center;font-size:10.5px;color:#A69FB8;line-height:1.9}
   @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+  /* ダークモード（iPhone の「設定」→「画面表示と明るさ」→「ダーク」。夜だけ自動で切り替える設定もある）
+     名前のついた色（--kami など）を暗い色に置きかえ、直接書いてある色だけ、ここで上書きする。
+     色の組み合わせは、文字が読みやすいか（コントラスト）を計算して選んだ。
+     --kami は、起動画面（appstore/splash-2732-dark.png）と build_ios.sh の背景の色と同じにすること */
+  @media (prefers-color-scheme: dark){
+    :root{
+      --kami:#17151F;
+      --shiro:#23202D;
+      --sumi:#ECE9F5;
+      --usu:#9A93B0;
+      --kasumi:#3A3549;
+      --hari:#7F70F2;    /* 少し明るい紫（白い文字をのせても、暗い背景の上でも読める） */
+      --yoru:#4A4366;
+      --hiru:#45405A;
+    }
+    .center .left{background:rgba(127,112,242,.18)}
+    input[type=text],input[type=time],input[type=date],#cardElement{background:#1C1A25}
+    .warn,.todo .td.soon,.calTbl td.ce .it.late,.fcStreak{color:#F0875A}
+    #deleteAccountBtn{color:#F0875A;border-color:#F0875A}
+    .tool:active,.todoAdd:active,.worm[aria-pressed="true"]{background:#2E2A40}
+    .calTbl tr.today{background:#2A2640}
+    .calTbl tr.focus{background:#33291A}
+    .worm .wbag{background:#173532;color:#5EEAD4}
+    .sell{color:#5EEAD4;border-color:#2F8F86}
+    .payModal{background:rgba(0,0,0,.6)}
+    .fishTag{background:#2A2640;color:var(--sumi)}
+    .fishTag.r5{background:#3A3018;border-color:#6E5A26}
+    .fishTag.r6{background:#3D1F2E;border-color:#7D3A58}
+    .fcTab[aria-pressed="true"]{background:#3A3550}
+    .fcNum{background:#2A2640}
+    .fcVal{color:#A497FA}
+    .fcNum.money{background:#173532}
+    .fcNum.money .fcVal{color:#5EEAD4}
+    .fcNum.lost{background:#3A1E2A}
+    .fcNum.lost .fcVal{color:#FB7185}
+    .fcNum.lost.zero{background:var(--kami)}
+    .fcNum.lost.zero .fcVal{color:var(--usu)}
+    footer{color:#7E7796}
+  }
 
   /* iPad などの大きい画面向け:
      .wrap は max-width:440px のまま中央寄せだと、iPadの広い画面では
@@ -415,7 +464,7 @@
         <button class="tool" id="privacyLinkBtn" data-i18n="privacyLink">プライバシーポリシー</button>
       </div>
 
-      <button class="tool" id="deleteAccountBtn" style="display:none;margin-top:18px;width:100%;color:#C2410C;border-color:#C2410C" data-i18n="deleteAccount">アカウントを削除</button>
+      <button class="tool" id="deleteAccountBtn" style="display:none;margin-top:18px;width:100%" data-i18n="deleteAccount">アカウントを削除</button>
       <p class="sub" id="deleteAccountSub" style="display:none" data-i18n="deleteAccountSub">サインイン中のデータと決済情報をすべて削除します。取り消せません。</p>
     </section>
 
@@ -530,8 +579,9 @@
           </div>
         </div>
         <div class="fcNums">
-          <div class="fcNum"><span class="fcVal" id="fcTime">0分</span><span class="fcLbl" data-i18n="focusTimeLbl">集中した時間</span></div>
+          <div class="fcNum time"><span class="fcVal" id="fcTime">0分</span><span class="fcLbl" data-i18n="focusTimeLbl">集中した時間</span></div>
           <div class="fcNum money"><span class="fcVal" id="fcKept">¥0</span><span class="fcLbl" data-i18n="focusKeptLbl">守ったお金</span></div>
+          <div class="fcNum lost zero" id="fcLostBox"><span class="fcVal" id="fcLost">¥0</span><span class="fcLbl" data-i18n="focusLostLbl">失ったお金</span></div>
         </div>
         <div class="fcLike" id="fcLike"></div>
         <div class="fcBars" id="fcBars" aria-hidden="true"></div>
@@ -709,7 +759,7 @@
       caughtNote: "びくに入りました。",
       focusTitle: "集中の記録",
       focusDay: "今日", focusWeek: "7日間", focusAll: "これまで",
-      focusTimeLbl: "集中した時間", focusKeptLbl: "守ったお金",
+      focusTimeLbl: "集中した時間", focusKeptLbl: "守ったお金", focusLostLbl: "失ったお金",
       focusEmpty: "お金をかけて糸を垂らし、釣りあげると、集中した時間と守ったお金が ここにたまっていきます。（記録は この版から始まります）",
       focusNone: "この期間の記録は まだありません",
       wdays: ["日","月","火","水","木","金","土"],
@@ -724,7 +774,6 @@
       goalDone: h => `合計${h}時間を 達成しました`,
       goalHit: h => `🎉 合計${h}時間 達成！`,
       footCount: (ok, lost) => `釣れた ${ok}回 ・ 糸が切れた ${lost}回`,
-      footPaid: y => `払ったお金 ¥${y.toLocaleString()}`,
       footBest: d => `いちばん長い集中 ${d}`,
       footSep: " ／ ",
       caughtNoteStats: (d, y) => `今日は ${d} 集中して、¥${y.toLocaleString()} 守りました。`,
@@ -880,7 +929,7 @@
       caughtNote: "Added to your creel.",
       focusTitle: "Focus record",
       focusDay: "Today", focusWeek: "7 days", focusAll: "All time",
-      focusTimeLbl: "Time focused", focusKeptLbl: "Money kept",
+      focusTimeLbl: "Time focused", focusKeptLbl: "Money kept", focusLostLbl: "Money lost",
       focusEmpty: "Cast with a paid worm and land the catch — the time you focused and the money you kept will add up here. (Records start with this version.)",
       focusNone: "Nothing in this period yet",
       wdays: ["Su","Mo","Tu","We","Th","Fr","Sa"],
@@ -895,7 +944,6 @@
       goalDone: h => `You reached ${h} hours in total`,
       goalHit: h => `🎉 ${h} hours in total!`,
       footCount: (ok, lost) => `${ok} landed · ${lost} snapped`,
-      footPaid: y => `¥${y.toLocaleString()} paid`,
       footBest: d => `Longest focus: ${d}`,
       footSep: " / ",
       caughtNoteStats: (d, y) => `Today: ${d} focused, ¥${y.toLocaleString()} kept.`,
@@ -1027,7 +1075,7 @@
     const nowM = curMin();
     let s = "";
     s += `<circle class="ring" cx="${CX}" cy="${CY}" r="${(R_OUT+R_IN)/2}" fill="none" stroke="var(--yoru)" stroke-width="${R_OUT-R_IN}" opacity=".45"/>`;
-    s += `<path class="ring" d="${arcPath(360,1080)}" fill="#FFFFFF" opacity=".75"/>`;
+    s += `<path class="ring" d="${arcPath(360,1080)}" fill="var(--hiru)" opacity=".75"/>`;
     items.map(shifted).forEach((it, i) => {
       pieces(it).forEach(([a,b]) => {
         if(b - a < 1) return;
@@ -1771,6 +1819,8 @@
     const s = focusStats(from), all = focusSpan === "all" ? s : focusStats(0);
     countTo($("fcTime"), s.ms, fmtDurBig, opt);
     countTo($("fcKept"), s.kept, fmtYenBig, opt);
+    countTo($("fcLost"), s.paid, fmtYenBig, opt);
+    $("fcLostBox").classList.toggle("zero", !s.paid);
     $("fcLike").innerHTML = likeHTML(s.ms, s.kept);
 
     // この7日の棒（いちばん右が今日）
@@ -1806,10 +1856,9 @@
     if(grow){ gf.style.transition = "none"; gf.style.width = "0%"; void gf.offsetWidth; gf.style.transition = ""; }
     gf.style.width = Math.max(0, Math.min(100, fill)).toFixed(1) + "%";
 
-    // 回数・払ったお金・いちばん長い集中
+    // 回数・いちばん長い集中
     const foot = [];
     if(s.ok || s.lost) foot.push(T.footCount(s.ok, s.lost));
-    if(s.paid) foot.push(T.footPaid(s.paid));
     if(s.best && focusSpan !== "day") foot.push(T.footBest(fmtDur(s.best)));
     if(!foot.length && focusLog.length) foot.push(T.focusNone);
     $("fcFoot").innerHTML = spans(foot, T.footSep);
@@ -1959,6 +2008,16 @@
     }
     return stripeClient;
   }
+  // カード番号の欄の文字の大きさと色。ダークモードのときは明るい文字にする
+  // (文字サイズが16px未満だとiOSが入力時に画面を自動でズームしてしまうため、明示的に16px以上を指定)
+  const darkQuery = window.matchMedia ? matchMedia("(prefers-color-scheme: dark)") : null;
+  function cardStyle(){
+    const base = { fontSize: "16px", fontFamily: "system-ui, sans-serif" };
+    if(darkQuery && darkQuery.matches) Object.assign(base, { color: "#ECE9F5", iconColor: "#9A93B0", "::placeholder": { color: "#7E7796" } });
+    return { base };
+  }
+  // 開いている間に明るさが切り替わったら、欄の色も合わせる
+  if(darkQuery && darkQuery.addEventListener) darkQuery.addEventListener("change", () => { if(cardElement) cardElement.update({ style: cardStyle() }); });
   async function openPayModal(mode){
     payModalMode = mode === "change" ? "change" : "register";
     $("payModal").style.display = "flex";
@@ -1967,11 +2026,8 @@
     if($("payModal").style.display === "none") return; // 読み込み中に閉じられた
     if(!stripe){ $("payWarn").textContent = T.payNotReady; return; }
     const elements = stripe.elements();
-    // フォームの文字サイズが16px未満だとiOSが入力時に画面を自動でズームしてしまうため、明示的に16px以上を指定
     // 海外展開も見据え、郵便番号(AVS)欄はそのまま残す
-    cardElement = elements.create("card", {
-      style: { base: { fontSize: "16px", fontFamily: "system-ui, sans-serif" } }
-    });
+    cardElement = elements.create("card", { style: cardStyle() });
     $("cardElement").innerHTML = "";
     cardElement.mount("#cardElement");
   }
