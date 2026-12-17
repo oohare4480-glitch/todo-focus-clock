@@ -265,6 +265,7 @@ public class NoticePlugin: CAPPlugin, CAPBridgedPlugin, NotificationHandlerProto
         CAPPluginMethod(name: "setNotices", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "askAlarm", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "setAlarms", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "dropSnoozes", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "tap", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "lockScroll", returnType: CAPPluginReturnPromise),
     ]
@@ -385,6 +386,19 @@ public class NoticePlugin: CAPPlugin, CAPBridgedPlugin, NotificationHandlerProto
             Task { @MainActor in
                 let n = await WakeAlarms.replace(items, soft: soft, words: words)
                 call.resolve(["count": n])
+            }
+            return
+        }
+        #endif
+        call.resolve(["count": 0])
+    }
+
+    // アプリを開いたら、待っているスヌーズを消す（起きたとみなす）。鳴っている最中のものは、ボタンで止める
+    @objc func dropSnoozes(_ call: CAPPluginCall) {
+        #if canImport(AlarmKit)
+        if #available(iOS 26.0, *) {
+            Task { @MainActor in
+                call.resolve(["count": WakeAlarms.dropSnoozes()])
             }
             return
         }
@@ -549,6 +563,26 @@ enum WakeAlarms {
         } catch {
             print("スヌーズの目覚ましを入れられませんでした:", error)
         }
+    }
+
+    // 待っているスヌーズを消す（アプリを開いたとき）。消した数を返す
+    static func dropSnoozes() -> Int {
+        let m = AlarmManager.shared
+        let all = (try? m.alarms) ?? []
+        var f = snoozes()
+        var n = 0
+        for (k, _) in f {
+            guard let u = UUID(uuidString: k), let a = all.first(where: { $0.id == u }) else {
+                f[k] = nil
+                continue
+            }
+            if a.state == .alerting { continue }
+            try? m.cancel(id: u)
+            f[k] = nil
+            n += 1
+        }
+        saveSnoozes(f)
+        return n
     }
 
     // 「止める」。鳴っている目覚ましを止め、同じ目覚ましの待っているスヌーズを消す
