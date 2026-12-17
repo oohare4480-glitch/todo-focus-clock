@@ -101,6 +101,8 @@ PL="$APPDIR/Info.plist"
 plutil -replace CFBundleDisplayName -string "$DISPLAY_NAME" "$PL"
 # 輸出の決まりの質問（「暗号化を使っているか」）に「使っていない（HTTPS だけ）」と答えておく
 plutil -replace ITSAppUsesNonExemptEncryption -bool NO "$PL"
+# 目覚まし（iOS 26 からの AlarmKit）を使うときに、iPhone が許可を聞く文（無いと目覚ましを入れられない）
+plutil -replace NSAlarmKitUsageDescription -string "設定した時刻に目覚ましを鳴らすために使います" "$PL"
 # 「Appleでサインイン」の権限（App Store Connect のアプリ ID でも有効になっている）。
 # Xcode が署名するときに使うよう、プロジェクトにも書いておく
 ENT="$ROOT/appstore/App.entitlements"
@@ -135,7 +137,8 @@ s = open(path, encoding="utf-8").read()
 old = "window?.rootViewController = CAPBridgeViewController()"
 if s.count(old) != 1 or s.count("import Capacitor\n") != 1:
     sys.exit("SceneDelegate.swift の作りが変わっていて、弾むスクロールを入れられません:\n" + s)
-s = s.replace("import Capacitor\n", "import Capacitor\nimport WebKit\n")
+s = s.replace("import Capacitor\n", "import Capacitor\nimport WebKit\nimport SwiftUI\nimport UserNotifications\n"
+              "#if canImport(AlarmKit)\nimport AlarmKit\n#endif\n")
 s = s.replace(old, "window?.rootViewController = BounceViewController()")
 s += """
 // 画面の端までスクロールしたとき、止まらずに弾むようにする（build_ios.sh が足したもの）。
@@ -153,6 +156,7 @@ class BounceViewController: CAPBridgeViewController {
 
     override func capacitorDidLoad() {
         super.capacitorDidLoad()
+        bridge?.registerPluginInstance(NoticePlugin())   // 通知と目覚まし（下の NoticePlugin）
         webView?.scrollView.bounces = true
         webView?.scrollView.alwaysBounceVertical = true
         let paper = UIColor { trait in
@@ -202,9 +206,198 @@ class ReadyHandler: NSObject, WKScriptMessageHandler {
         onReady()
     }
 }
+
+// ── 通知と目覚まし（build_ios.sh が足したもの）─────────────────
+// ページ（index.html の「目覚まし」「通知」）から Capacitor.Plugins.Notice として呼ぶ。
+//  status     … 通知と目覚ましが許可されているか、目覚まし（AlarmKit）が使える iPhone か
+//  setNotices … 通知の予約を、渡された一覧と同じにする（前の予約はいったん全部消す。iPhone は64件まで）
+//  setAlarms  … 目覚まし。iOS 26 からの「アラーム」の機能（AlarmKit）を使うので、マナーモードでも鳴り、
+//               時計アプリのアラームと同じ画面で止める。それより前の iOS では、ページが通知で代わりに知らせる
+// Swift の文字の中に値を入れる書き方（逆スラッシュ）は、このファイルを足す Python の中で別の意味になるので使わない
+@objc(NoticePlugin)
+public class NoticePlugin: CAPPlugin, CAPBridgedPlugin, NotificationHandlerProtocol {
+    public let identifier = "NoticePlugin"
+    public let jsName = "Notice"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "status", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "askNotify", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setNotices", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "askAlarm", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setAlarms", returnType: CAPPluginReturnPromise),
+    ]
+
+    override public func load() {
+        // アプリを開いているあいだに届いた通知も、画面の上に出す
+        bridge?.notificationRouter.localNotificationHandler = self
+    }
+
+    public func willPresent(notification: UNNotification) -> UNNotificationPresentationOptions {
+        return [.banner, .list, .sound]
+    }
+
+    public func didReceive(response: UNNotificationResponse) {}
+
+    static func num(_ v: JSValue?) -> Int? {
+        return (v as? NSNumber)?.intValue
+    }
+
+    static func word(_ s: UNAuthorizationStatus) -> String {
+        switch s {
+        case .authorized, .provisional, .ephemeral: return "granted"
+        case .denied: return "denied"
+        default: return "prompt"
+        }
+    }
+
+    @objc func status(_ call: CAPPluginCall) {
+        Task { @MainActor in
+            let s = await UNUserNotificationCenter.current().notificationSettings()
+            var r: [String: Any] = ["notify": NoticePlugin.word(s.authorizationStatus), "alarmKit": false, "alarm": "none"]
+            #if canImport(AlarmKit)
+            if #available(iOS 26.0, *) {
+                r["alarmKit"] = true
+                r["alarm"] = WakeAlarms.state()
+            }
+            #endif
+            call.resolve(r)
+        }
+    }
+
+    @objc func askNotify(_ call: CAPPluginCall) {
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { ok, _ in
+            call.resolve(["granted": ok])
+        }
+    }
+
+    @objc func setNotices(_ call: CAPPluginCall) {
+        let center = UNUserNotificationCenter.current()
+        center.removeAllPendingNotificationRequests()
+        var n = 0
+        for v in (call.getArray("items") ?? []).prefix(60) {
+            guard let o = v as? JSObject, let id = o["id"] as? String else { continue }
+            let c = UNMutableNotificationContent()
+            c.title = (o["title"] as? String) ?? ""
+            c.body = (o["body"] as? String) ?? ""
+            c.sound = .default
+            var when = DateComponents()
+            when.hour = NoticePlugin.num(o["h"])
+            when.minute = NoticePlugin.num(o["mi"])
+            var repeats = true
+            if let y = NoticePlugin.num(o["y"]), let mo = NoticePlugin.num(o["mo"]), let d = NoticePlugin.num(o["d"]) {
+                when.year = y
+                when.month = mo
+                when.day = d
+                repeats = false          // その日だけ
+            } else if let wd = NoticePlugin.num(o["wd"]) {
+                when.weekday = wd        // 毎週（1 が日曜）
+            }                            // どちらもなければ毎日
+            let trigger = UNCalendarNotificationTrigger(dateMatching: when, repeats: repeats)
+            center.add(UNNotificationRequest(identifier: id, content: c, trigger: trigger))
+            n += 1
+        }
+        call.resolve(["count": n])
+    }
+
+    @objc func askAlarm(_ call: CAPPluginCall) {
+        #if canImport(AlarmKit)
+        if #available(iOS 26.0, *) {
+            Task { @MainActor in
+                let ok = await WakeAlarms.ask()
+                call.resolve(["granted": ok])
+            }
+            return
+        }
+        #endif
+        call.resolve(["granted": false])
+    }
+
+    @objc func setAlarms(_ call: CAPPluginCall) {
+        #if canImport(AlarmKit)
+        if #available(iOS 26.0, *) {
+            let items = (call.getArray("items") ?? []).compactMap { $0 as? JSObject }
+            let stop = call.getString("stop") ?? "Stop"
+            Task { @MainActor in
+                let n = await WakeAlarms.replace(items, stop: stop)
+                call.resolve(["count": n])
+            }
+            return
+        }
+        #endif
+        call.resolve(["count": 0])
+    }
+}
+
+#if canImport(AlarmKit)
+@available(iOS 26.0, *)
+struct WakeMeta: AlarmMetadata {}
+
+// 目覚まし（AlarmKit）。入れた目覚ましの中身を覚えておき（wakeAlarmSigs）、変わったものだけ入れ直す
+// （鳴っている目覚ましを、アプリを開いただけで止めてしまわないように）
+@available(iOS 26.0, *)
+@MainActor
+enum WakeAlarms {
+    static func state() -> String {
+        switch AlarmManager.shared.authorizationState {
+        case .authorized: return "granted"
+        case .denied: return "denied"
+        default: return "prompt"
+        }
+    }
+
+    static func ask() async -> Bool {
+        if AlarmManager.shared.authorizationState == .authorized { return true }
+        let s = (try? await AlarmManager.shared.requestAuthorization()) ?? .denied
+        return s == .authorized
+    }
+
+    static func replace(_ items: [JSObject], stop: String) async -> Int {
+        let m = AlarmManager.shared
+        let have = Set(((try? m.alarms) ?? []).map { $0.id })
+        let sigs = (UserDefaults.standard.dictionary(forKey: "wakeAlarmSigs") as? [String: String]) ?? [:]
+        var want: [UUID: JSObject] = [:]
+        for o in items {
+            if let s = o["id"] as? String, let id = UUID(uuidString: s) { want[id] = o }
+        }
+        for id in have where want[id] == nil { try? m.cancel(id: id) }
+        let week: [Locale.Weekday] = [.sunday, .monday, .tuesday, .wednesday, .thursday, .friday, .saturday]
+        var kept: [String: String] = [:]
+        var n = 0
+        for (id, o) in want {
+            let h = NoticePlugin.num(o["h"]) ?? 7
+            let mi = NoticePlugin.num(o["mi"]) ?? 0
+            let days = ((o["days"] as? JSArray) ?? []).compactMap { NoticePlugin.num($0) }.filter { (0..<7).contains($0) }
+            let title = (o["title"] as? String) ?? ""
+            let sig = [String(h), String(mi), days.map { String($0) }.joined(separator: ","), title, stop].joined(separator: "|")
+            if have.contains(id) && sigs[id.uuidString] == sig {
+                kept[id.uuidString] = sig
+                n += 1
+                continue
+            }
+            if have.contains(id) { try? m.cancel(id: id) }
+            let rec: Alarm.Schedule.Relative.Recurrence = days.isEmpty ? .never : .weekly(days.map { week[$0] })
+            let rule = Alarm.Schedule.Relative(time: Alarm.Schedule.Relative.Time(hour: h, minute: mi), repeats: rec)
+            let alert = AlarmPresentation.Alert(title: LocalizedStringResource(String.LocalizationValue(title)),
+                                                stopButton: AlarmButton(text: LocalizedStringResource(String.LocalizationValue(stop)),
+                                                                        textColor: .white, systemImageName: "stop.circle"))
+            let attrs = AlarmAttributes<WakeMeta>(presentation: AlarmPresentation(alert: alert),
+                                                  tintColor: Color(red: 0x7F / 255.0, green: 0x70 / 255.0, blue: 0xF2 / 255.0))
+            let config = AlarmManager.AlarmConfiguration<WakeMeta>.alarm(schedule: .relative(rule), attributes: attrs)
+            do {
+                _ = try await m.schedule(id: id, configuration: config)
+                kept[id.uuidString] = sig
+                n += 1
+            } catch {
+                print("目覚ましを入れられませんでした:", error)
+            }
+        }
+        UserDefaults.standard.set(kept, forKey: "wakeAlarmSigs")
+        return n
+    }
+}
+#endif
 """
 open(path, "w", encoding="utf-8").write(s)
-print("弾むスクロールと起動のロゴを入れました（SceneDelegate.swift）")
+print("弾むスクロール・起動のロゴ・通知と目覚ましの部品を入れました（SceneDelegate.swift）")
 SWIFTPATCH
 cp "$APPDIR/SceneDelegate.swift" "$LOGS/SceneDelegate.swift"
 # アプリの ID が App Store Connect のものと同じか
@@ -228,7 +421,7 @@ fi
 grep -E "\*\* ARCHIVE" "$LOGS/archive.log" || true
 APP=$(find "$ARCHIVE/Products/Applications" -maxdepth 1 -name "*.app" -print -quit)
 [ -n "$APP" ] || { echo "archive の中にアプリがありません"; exit 1; }
-for K in CFBundleIdentifier CFBundleDisplayName CFBundleShortVersionString CFBundleVersion MinimumOSVersion ITSAppUsesNonExemptEncryption; do
+for K in CFBundleIdentifier CFBundleDisplayName CFBundleShortVersionString CFBundleVersion MinimumOSVersion ITSAppUsesNonExemptEncryption NSAlarmKitUsageDescription; do
   echo "  $K = $(/usr/libexec/PlistBuddy -c "Print :$K" "$APP/Info.plist" 2>/dev/null || echo '(なし)')"
 done | tee "$LOGS/info.txt"
 [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist")" = "$BUNDLE_ID" ] || { echo "アプリの ID が違います"; exit 1; }

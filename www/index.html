@@ -104,7 +104,7 @@
   .form{background:var(--shiro);border-radius:17px;padding:14px;box-shadow:0 1px 3px rgba(42,36,56,.05)}
   .row{display:flex;gap:8px;align-items:center;margin-bottom:9px}
   .row:last-child{margin-bottom:0}
-  input[type=text],input[type=time],input[type=date]{
+  input[type=text],input[type=time],input[type=date],input[type=search]{
     font-family:inherit;font-size:16px;padding:10px 12px;border-radius:11px;
     border:1px solid var(--kasumi);background:#FBFAFE;color:var(--sumi);
     outline:none;min-width:0;flex:1
@@ -150,27 +150,81 @@
   .todoAdd{font-size:12px;color:var(--hari);text-align:center;padding:10px;border:1.5px dashed var(--kasumi);border-radius:12px;cursor:pointer;margin-top:2px}
   .todoAdd:active{background:#F3F1FE}
 
-  .calTools{display:flex;gap:8px;margin-bottom:10px}
-  .calScroll{max-height:60vh;overflow-y:auto;background:var(--shiro);border-radius:16px;padding:4px 12px 12px;box-shadow:0 1px 3px rgba(42,36,56,.05);-webkit-overflow-scrolling:touch}
-  .mon{margin-top:14px}
-  .mon:first-child{margin-top:6px}
-  .monTtl{display:flex;align-items:center;gap:8px;font-family:"Kiwi Maru",serif;font-size:13px;margin:0 0 6px;position:sticky;top:0;background:var(--shiro);padding:8px 0 6px;z-index:1;border-bottom:2px solid var(--hari)}
-  .monTtl .tag{background:var(--hari);color:#fff;font-size:11px;padding:2px 9px;border-radius:99px;flex-shrink:0}
-  .monTtl.thisMon .tag{background:#E0A020}
-  .calTbl{width:100%;border-collapse:collapse;font-size:12.5px}
-  .calTbl tr td{padding:7px 4px;border-bottom:1px solid var(--kasumi);vertical-align:top}
-  .calTbl tr:last-child td{border-bottom:none}
-  .calTbl tr{cursor:pointer}
-  .calTbl td.cd{width:78px;flex-shrink:0;color:var(--usu);font-variant-numeric:tabular-nums;white-space:nowrap;padding-right:10px}
-  .calTbl tr.today td.cd{color:var(--hari);font-weight:700}
-  .calTbl tr.today{background:#F6F4FF}
-  .calTbl tr.focus{background:#FFF6E4}
-  .calTbl td.ce{color:var(--sumi)}
-  .calTbl td.ce .it{display:block;line-height:1.6}
-  .calTbl td.ce .it.done{color:var(--usu);text-decoration:line-through}
-  .calTbl td.ce .it.late{color:#C2410C}
-  .calTbl td.ce .none{color:var(--usu);font-size:11.5px}
-  .calMonEmpty{font-size:11.5px;color:var(--usu);padding:6px 2px 14px}
+  /* 月のカレンダー（壁かけのカレンダーのように、1か月を1枚で見る。日曜・祝日は赤、土曜は青） */
+  .mcal{background:var(--shiro);border-radius:16px;padding:12px 10px 10px;box-shadow:0 1px 3px rgba(42,36,56,.05);touch-action:pan-y;overflow:hidden}
+  .mcHead{display:flex;align-items:center;gap:10px;margin:0 2px 10px}
+  .mcNum{font-size:42px;font-weight:700;line-height:.95;font-variant-numeric:tabular-nums;letter-spacing:-.03em}
+  .mcMeta{display:flex;flex-direction:column;font-size:10.5px;color:var(--usu);line-height:1.3}
+  .mcMeta b{font-size:12px;letter-spacing:.06em;color:var(--sumi);font-weight:700}
+  .mcNav{margin-left:auto;display:flex;gap:6px}
+  .mcBtn{min-width:34px;height:34px;border-radius:10px;border:1px solid var(--kasumi);background:transparent;color:var(--usu);font-size:18px;line-height:1;cursor:pointer;font-family:inherit;padding:0 8px;touch-action:manipulation}
+  .mcBtn.mcToday{font-size:11.5px}
+  .mcBtn:active{background:#F3F1FE}
+  .mcGrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border-left:1px solid var(--kasumi);border-top:1px solid var(--kasumi)}
+  .mcGrid.slideL{animation:mcSlideL .28s ease-out}
+  .mcGrid.slideR{animation:mcSlideR .28s ease-out}
+  @keyframes mcSlideL{from{transform:translateX(18px);opacity:.4}to{transform:none;opacity:1}}
+  @keyframes mcSlideR{from{transform:translateX(-18px);opacity:.4}to{transform:none;opacity:1}}
+  .mcWd{font-size:10px;font-weight:700;text-align:center;padding:3px 0;background:var(--kasumi);color:var(--usu);border-right:1px solid var(--kasumi)}
+  .mcWd.sun{background:#D63447;color:#fff;border-right-color:#D63447}
+  .mcWd.sat{background:#2F5FB8;color:#fff;border-right-color:#2F5FB8}
+  .mcDay{display:flex;flex-direction:column;align-items:stretch;min-height:66px;min-width:0;padding:3px 3px 4px;border:none;border-right:1px solid var(--kasumi);border-bottom:1px solid var(--kasumi);background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;overflow:hidden;touch-action:manipulation}
+  .mcD{font-size:17px;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums}
+  .mcDay.sun .mcD,.mcDay.hol .mcD,.mcHol{color:#D63447}
+  .mcDay.sat .mcD{color:#2F5FB8}
+  .mcDay.out .mcD{opacity:.3}
+  .mcDay.today{background:#F3F1FE}
+  .mcDay.today .mcD{color:var(--hari)}
+  .mcDay.sel{box-shadow:inset 0 0 0 2px var(--hari)}
+  .mcHol{font-size:8px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .mcIt{display:block;margin-top:2px;padding:1px 3px;border-radius:4px;background:#ECE9FC;font-size:9px;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .mcIt.done{opacity:.45;text-decoration:line-through}
+  .mcMore{display:block;margin-top:1px;font-size:8.5px;color:var(--usu)}
+  .calDay{margin-top:14px}
+  .calDayTtl{display:flex;align-items:baseline;gap:8px;margin:0 2px 8px;font-family:"Kiwi Maru",serif;font-size:13.5px}
+  .calDayTtl .hol{font-size:11px;color:#D63447}
+  .calDayAdd{display:flex;gap:8px;margin-top:8px}
+  .calDayAdd .add{width:auto;flex:0 0 auto;padding:11px 18px}
+
+  /* メモ（iPhone のメモのように、一覧から開いて書く） */
+  .memoHead{display:flex;gap:8px;align-items:center}
+  .memoNew{width:44px;height:44px;flex-shrink:0;border:none;border-radius:13px;background:var(--hari);color:#fff;cursor:pointer;display:grid;place-items:center;touch-action:manipulation}
+  .memoCount{margin:12px 2px 7px;font-size:11px;color:var(--usu)}
+  .memoList{background:var(--shiro);border-radius:16px;box-shadow:0 1px 3px rgba(42,36,56,.05);overflow:hidden}
+  .memoRow{display:block;width:100%;padding:11px 14px;border:none;border-bottom:1px solid var(--kasumi);background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+  .memoRow:last-child{border-bottom:none}
+  .memoRow:active{background:#F3F1FE}
+  .memoRow b{display:block;font-size:14.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .memoRow span{display:block;margin-top:3px;font-size:12px;color:var(--usu);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .memoRow span i{font-style:normal;color:var(--sumi);margin-right:8px;font-variant-numeric:tabular-nums}
+  .memoEd{position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;background:var(--kami);padding:env(safe-area-inset-top) 18px env(safe-area-inset-bottom)}
+  .memoEd > *{width:100%;max-width:440px;margin-left:auto;margin-right:auto}
+  .memoBar{display:flex;align-items:center;gap:4px;padding:8px 0 4px}
+  .memoBar button{border:none;background:none;color:var(--hari);font-family:inherit;font-size:15px;padding:8px 6px;cursor:pointer;touch-action:manipulation}
+  .memoBack{display:flex;align-items:center;gap:2px;font-size:16px!important;padding-left:0!important}
+  .memoBack svg{flex-shrink:0}
+  .memoWhen{flex:1;text-align:center;font-size:11px;color:var(--usu);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .memoBar .memoDel{color:#C2410C}
+  .memoBar .memoDel.armed{font-weight:700}
+  input[type=text].memoTitle{flex:0 0 auto;border:none;background:transparent;padding:6px 2px;font-size:22px;font-weight:700}
+  .memoBody{flex:1;min-height:0;border:none;background:transparent;resize:none;outline:none;color:var(--sumi);font-family:inherit;font-size:16px;line-height:1.75;padding:4px 2px 24px}
+  body.memoOpen{overflow:hidden}
+
+  /* 目覚ましと通知 */
+  .alarm{display:flex;align-items:center;gap:12px;background:var(--shiro);border-radius:15px;padding:10px 13px;margin-bottom:8px;box-shadow:0 1px 3px rgba(42,36,56,.05)}
+  .alarm .at{font-size:30px;font-weight:500;line-height:1.1;font-variant-numeric:tabular-nums;letter-spacing:.02em}
+  .alarm .an{flex:1;min-width:0;font-size:11.5px;color:var(--usu)}
+  .alarm .an b{display:block;font-size:13px;font-weight:500;color:var(--sumi);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .alarm.off .at,.alarm.off .an b{color:var(--usu)}
+  .switch{position:relative;width:48px;height:29px;flex-shrink:0;border:none;border-radius:99px;background:var(--kasumi);cursor:pointer;transition:background .2s;touch-action:manipulation}
+  .switch::after{content:"";position:absolute;top:3px;left:3px;width:23px;height:23px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.22);transition:transform .2s}
+  .switch[aria-checked="true"]{background:var(--hari)}
+  .switch[aria-checked="true"]::after{transform:translateX(19px)}
+  .nrow{display:flex;align-items:center;gap:10px;background:var(--shiro);border-radius:14px;padding:10px 13px;margin-bottom:7px;box-shadow:0 1px 3px rgba(42,36,56,.05);font-size:13.5px}
+  .nrow > span{flex:1;min-width:0}
+  .nrow input[type=time]{flex:0 0 auto;width:96px;padding:7px 8px}
+  .aNote{margin:8px 0 0;text-align:center;font-size:11.5px;color:var(--hari)}
+  .aNote:empty{display:none}
 
   #fishSec{margin-top:30px}
   .pond{position:relative;border-radius:20px;overflow:hidden;background:linear-gradient(180deg,#1E3A5F 0%,#0F2440 100%);min-height:154px;display:flex;align-items:center;justify-content:center}
@@ -326,12 +380,19 @@
       --hiru:#45405A;
     }
     .center .left{background:rgba(127,112,242,.18)}
-    input[type=text],input[type=time],input[type=date],#cardElement{background:#1C1A25}
-    .warn,.todo .td.soon,.calTbl td.ce .it.late,.fcStreak{color:#F0875A}
+    input[type=text],input[type=time],input[type=date],input[type=search],#cardElement{background:#1C1A25}
+    input[type=text].memoTitle{background:transparent}
+    .warn,.todo .td.soon,.fcStreak{color:#F0875A}
     #deleteAccountBtn{color:#F0875A;border-color:#F0875A}
-    .tool:active,.todoAdd:active,.worm[aria-pressed="true"]{background:#2E2A40}
-    .calTbl tr.today{background:#2A2640}
-    .calTbl tr.focus{background:#33291A}
+    .tool:active,.todoAdd:active,.worm[aria-pressed="true"],.mcBtn:active,.memoRow:active{background:#2E2A40}
+    .mcWd.sun{background:#B8293B;border-right-color:#B8293B}
+    .mcWd.sat{background:#2A4F96;border-right-color:#2A4F96}
+    .mcDay.sun .mcD,.mcDay.hol .mcD,.mcHol,.calDayTtl .hol{color:#FF7A88}
+    .mcDay.sat .mcD{color:#7FA6FF}
+    .mcDay.today{background:#2A2640}
+    .mcDay.today .mcD{color:#A497FA}
+    .mcIt{background:#332E48}
+    .memoBar .memoDel{color:#F0875A}
     .worm .wbag{background:#173532;color:#5EEAD4}
     .sell{color:#5EEAD4;border-color:#2F8F86}
     .payModal{background:rgba(0,0,0,.6)}
@@ -391,7 +452,7 @@
   <nav class="tabbar" id="tabbar">
     <button class="tab" data-page="clock" aria-pressed="true" data-i18n="tabClock">とけい・よてい</button>
     <button class="tab" data-page="todo" aria-pressed="false" data-i18n="tabTodo">やること</button>
-    <button class="tab" data-page="fish" aria-pressed="false" data-i18n="tabFish">つり</button>
+    <button class="tab" data-page="fish" aria-pressed="false" data-i18n="tabFish">集中釣り</button>
   </nav>
 
   <div class="page active" id="page-clock">
@@ -435,6 +496,38 @@
         <button class="tool" id="clearBtn" data-i18n="clearAll">ぜんぶ消す</button>
       </div>
       <p class="toolNote" id="toolNote"></p>
+    </section>
+
+    <section id="alarmSec">
+      <h2 data-i18n="alarmTitle">目覚まし</h2>
+      <p class="sub" id="alarmSub"></p>
+      <div id="alarmList"></div>
+      <div class="form">
+        <div class="row">
+          <input type="time" id="aTime" value="07:00" style="flex:0 0 auto;width:112px">
+          <input type="text" id="aName" maxlength="12" placeholder="なまえ(例: 起きる)" data-i18n-ph="alarmNamePh">
+        </div>
+        <div class="row"><div class="wdaysPick" id="aDays"></div></div>
+        <p class="sub" style="margin:-3px 0 9px" data-i18n="alarmDaysSub">曜日をえらばないと、1回だけ鳴ります</p>
+        <button class="add" id="aAdd" data-i18n="alarmAdd">目覚ましを足す</button>
+        <p class="warn" id="aWarn"></p>
+        <p class="aNote" id="aNote"></p>
+      </div>
+    </section>
+
+    <section id="noticeSec">
+      <h2 data-i18n="noticeTitle">通知</h2>
+      <p class="sub" data-i18n="noticeSub">iPhone の通知で知らせます</p>
+      <div class="nrow">
+        <span data-i18n="noticePlan">よていが始まるとき</span>
+        <button class="switch" id="nPlan" role="switch" aria-checked="false"></button>
+      </div>
+      <div class="nrow">
+        <span data-i18n="noticeTodo">やることがある日</span>
+        <input type="time" id="nTodoTime" value="08:00">
+        <button class="switch" id="nTodo" role="switch" aria-checked="false"></button>
+      </div>
+      <p class="warn" id="nWarn"></p>
     </section>
 
     <section>
@@ -486,6 +579,7 @@
       <div class="viewBar">
         <button class="vbtn" id="vList" aria-pressed="true" data-i18n="viewList">リスト</button>
         <button class="vbtn" id="vCal" aria-pressed="false" data-i18n="viewCal">カレンダー</button>
+        <button class="vbtn" id="vMemo" aria-pressed="false" data-i18n="viewMemo">メモ</button>
       </div>
 
       <div id="listView">
@@ -495,12 +589,33 @@
       </div>
 
       <div id="calView" style="display:none">
-        <div class="calTools">
-          <button class="tool" id="calToday" style="flex:1" data-i18n="calToday">きょうへ</button>
-        </div>
-        <div class="calScroll" id="calScroll"></div>
+        <div class="mcal" id="mcal"></div>
+        <div class="calDay" id="calDay"></div>
       </div>
 
+      <div id="memoView" style="display:none">
+        <div class="memoHead">
+          <input type="search" id="memoSearch" placeholder="検索" data-i18n-ph="memoSearchPh">
+          <button class="memoNew" id="memoNewBtn" aria-label="新規メモ">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6"/><path d="M17.6 3.4a2 2 0 0 1 2.9 2.9L12 14.8l-3.8 1 1-3.8z"/></svg>
+          </button>
+        </div>
+        <p class="memoCount" id="memoCount"></p>
+        <div id="memoList"></div>
+      </div>
+
+      <div class="memoEd" id="memoEd" style="display:none" role="dialog" aria-modal="true">
+        <div class="memoBar">
+          <button class="memoBack" id="memoBack"><svg width="13" height="21" viewBox="0 0 13 21" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.5 2L2.5 10.5l8 8.5"/></svg><span data-i18n="memoBack">メモ</span></button>
+          <span class="memoWhen" id="memoWhen"></span>
+          <button class="memoDel" id="memoDel" data-i18n="memoDel">削除</button>
+          <button id="memoDone" data-i18n="memoDone">完了</button>
+        </div>
+        <input type="text" class="memoTitle" id="memoTitle" maxlength="80" placeholder="タイトル" data-i18n-ph="memoTitlePh">
+        <textarea class="memoBody" id="memoBody" placeholder="メモを書く" data-i18n-ph="memoBodyPh"></textarea>
+      </div>
+
+      <div id="todoAddBox">
       <h2 style="margin-top:26px" data-i18n="addNew">あたらしく 足す</h2>
       <div class="form">
         <div class="row">
@@ -534,6 +649,7 @@
         </div>
         <button class="add" id="tAdd" data-i18n="submitAdd">足す</button>
         <p class="warn" id="tWarn"></p>
+      </div>
       </div>
     </section>
   </div>
@@ -667,7 +783,7 @@
       subtitle: "24時間時計、To Doリスト、お金をかけた集中釣り",
       nowLabel: "いま",
       durFmt: (h,m) => `${h?h+"時間":""}${m?m+"分":(h?"":"0分")}`,
-      tabClock: "とけい・よてい", tabTodo: "やること", tabFish: "つり",
+      tabClock: "とけい・よてい", tabTodo: "やること", tabFish: "集中釣り",
       turnHint: "円をつまんで回すと、予定ぜんたいをずらせます",
       scheduleTitle: "よてい",
       addNew: "あたらしく 足す",
@@ -684,7 +800,7 @@
       mysetSave: "いまの予定を保存",
       todoTitle: "やること",
       todoSub: "日付・期間・毎週・毎年から えらべます",
-      viewList: "リスト", viewCal: "カレンダー",
+      viewList: "リスト", viewCal: "カレンダー", viewMemo: "メモ",
       somedayTitle: "いつか（日付なし）",
       calToday: "きょうへ",
       placeholderTodoName: "やること(例: 友人と釣りに行く)",
@@ -827,17 +943,54 @@
       untilSuffixFmt: date => `（${date}まで）`,
       weeklyFmt: (wd,until) => `毎週${wd}${until}`,
       yearlyFmt: (mm,dd,until) => `毎年 ${mm}/${dd}${until}`,
-      calNoneToday: "きょう ・ 予定なし",
-      calNone: "予定なし",
-      calMonthLabelFmt: (y,m) => `${y}年 ${m}月`,
-      calMonEmpty: "予定はありません"
+      oldMonths: ["睦月","如月","弥生","卯月","皐月","水無月","文月","葉月","長月","神無月","霜月","師走"],
+      calYearFmt: y => `${y}年`,
+      calPrev: "前の月", calNext: "次の月",
+      calMoreFmt: n => `ほか${n}件`,
+      calDayFmt: (m,d,w) => `${m}月${d}日(${w})`,
+      calDayEmpty: "この日のやることは、まだありません",
+      calAddPh: "この日のやること(例: 歯医者)",
+      memoSearchPh: "検索",
+      memoNewAria: "新規メモ",
+      memoCountFmt: n => `${n}件のメモ`,
+      memoEmpty: "メモはまだありません。右上のボタンから書けます",
+      memoNoHit: "見つかりません",
+      memoUntitled: "新規メモ",
+      memoNoText: "追加テキストなし",
+      memoBack: "メモ", memoDone: "完了",
+      memoDel: "削除", memoDelAgain: "もう一度押すと削除",
+      memoTitlePh: "タイトル", memoBodyPh: "メモを書く",
+      memoLongFmt: (y,m,d,hm) => `${y}年${m}月${d}日 ${hm}`,
+      alarmTitle: "目覚まし",
+      alarmSubKit: "マナーモードでも鳴ります。止めるときは、時計アプリのアラームと同じ画面で止めます",
+      alarmSubNotify: "通知の音で知らせます（この iPhone は iOS 26 より前なので、マナーモードのときは鳴りません）",
+      nativeOnly: "目覚ましと通知は、iPhone のアプリで使えます",
+      alarmNamePh: "なまえ(例: 起きる)",
+      alarmDaysSub: "曜日をえらばないと、1回だけ鳴ります",
+      alarmAdd: "目覚ましを足す",
+      alarmDefaultName: "目覚まし",
+      alarmStop: "止める",
+      alarmOnce: "1回だけ", alarmEveryday: "毎日", alarmWeekdays: "平日", alarmWeekend: "土日",
+      alarmEmpty: "目覚ましは、まだありません",
+      alarmToggleAria: "目覚ましのオン・オフ",
+      alarmInFmt: t => `あと ${t}で鳴ります`,
+      dayCountFmt: n => `${n}日`,
+      alarmDenied: "目覚ましが許可されていません。iPhone の 設定 > アプリ > To Do集中時計 から許可してください",
+      noticeTitle: "通知",
+      noticeSub: "iPhone の通知で知らせます",
+      noticePlan: "よていが始まるとき",
+      noticeTodo: "やることがある日",
+      noticeDenied: "通知が許可されていません。iPhone の 設定 > 通知 > To Do集中時計 から許可してください",
+      noticePlanBody: (from,to) => `${from}〜${to} の時間です`,
+      noticeTodoTitle: "きょうのやること",
+      noticeTodoBody: (list,more) => list.join("、") + (more > 0 ? ` ほか${more}件` : "")
     },
     en: {
       title: "Focus Clock To-Do",
       subtitle: "24-hour clock, to-do list, and cash-on-the-line focus fishing",
       nowLabel: "Now",
       durFmt: (h,m) => `${h?h+"h ":""}${m?m+"m":(h?"":"0m")}`,
-      tabClock: "Clock & Plan", tabTodo: "To-Do", tabFish: "Fishing",
+      tabClock: "Clock & Plan", tabTodo: "To-Do", tabFish: "Focus Fishing",
       turnHint: "Pinch and turn the circle to shift your whole schedule",
       scheduleTitle: "Plan",
       addNew: "Add New",
@@ -854,7 +1007,7 @@
       mysetSave: "Save current schedule",
       todoTitle: "To-Do",
       todoSub: "Choose from date, range, weekly, or yearly",
-      viewList: "List", viewCal: "Calendar",
+      viewList: "List", viewCal: "Calendar", viewMemo: "Notes",
       somedayTitle: "Someday (no date)",
       calToday: "Today",
       placeholderTodoName: "To-do (e.g. Go fishing with a friend)",
@@ -997,10 +1150,47 @@
       untilSuffixFmt: date => ` (until ${date})`,
       weeklyFmt: (wd,until) => `Every ${wd}${until}`,
       yearlyFmt: (mm,dd,until) => `Every year ${mm}/${dd}${until}`,
-      calNoneToday: "Today · Nothing scheduled",
-      calNone: "Nothing scheduled",
-      calMonthLabelFmt: (y,m) => `${y}/${m}`,
-      calMonEmpty: "Nothing scheduled"
+      oldMonths: null,
+      calYearFmt: y => `${y}`,
+      calPrev: "Previous month", calNext: "Next month",
+      calMoreFmt: n => `+${n} more`,
+      calDayFmt: (m,d,w) => `${w}, ${m}/${d}`,
+      calDayEmpty: "Nothing to do on this day yet",
+      calAddPh: "To-do for this day (e.g. Dentist)",
+      memoSearchPh: "Search",
+      memoNewAria: "New note",
+      memoCountFmt: n => `${n} note${n === 1 ? "" : "s"}`,
+      memoEmpty: "No notes yet. Tap the button at the top right to write one.",
+      memoNoHit: "No results",
+      memoUntitled: "New Note",
+      memoNoText: "No additional text",
+      memoBack: "Notes", memoDone: "Done",
+      memoDel: "Delete", memoDelAgain: "Tap again to delete",
+      memoTitlePh: "Title", memoBodyPh: "Write a note",
+      memoLongFmt: (y,m,d,hm) => `${m}/${d}/${y} ${hm}`,
+      alarmTitle: "Alarm",
+      alarmSubKit: "Rings even in silent mode. Stop it on the same screen as the Clock app's alarms.",
+      alarmSubNotify: "Uses a notification sound (this iPhone runs a version before iOS 26, so it stays silent in silent mode).",
+      nativeOnly: "Alarms and notifications work in the iPhone app.",
+      alarmNamePh: "Label (e.g. Wake up)",
+      alarmDaysSub: "With no days picked, it rings only once.",
+      alarmAdd: "Add alarm",
+      alarmDefaultName: "Alarm",
+      alarmStop: "Stop",
+      alarmOnce: "Once", alarmEveryday: "Every day", alarmWeekdays: "Weekdays", alarmWeekend: "Weekends",
+      alarmEmpty: "No alarms yet",
+      alarmToggleAria: "Turn alarm on or off",
+      alarmInFmt: t => `Rings in ${t}`,
+      dayCountFmt: n => `${n} day${n === 1 ? "" : "s"}`,
+      alarmDenied: "Alarms are not allowed. Allow them in Settings > Apps > Focus Clock To-Do.",
+      noticeTitle: "Notifications",
+      noticeSub: "Get iPhone notifications",
+      noticePlan: "When a plan starts",
+      noticeTodo: "On days with to-dos",
+      noticeDenied: "Notifications are off. Turn them on in Settings > Notifications > Focus Clock To-Do.",
+      noticePlanBody: (from,to) => `Time for this: ${from}–${to}`,
+      noticeTodoTitle: "Today's to-dos",
+      noticeTodoBody: (list,more) => list.join(", ") + (more > 0 ? ` and ${more} more` : "")
     }
   };
   const T = STRINGS[LANG];
@@ -1175,7 +1365,7 @@
   }
 
   function render(){ drawDial(); drawList(); drawNow(); }
-  function commit(){ store.save(items); render(); }
+  function commit(){ store.save(items); render(); syncNotices(); }
 
   $("swatches").innerHTML = COLORS.map(c=>
     `<button class="sw" style="background:${c}" data-c="${c}" aria-pressed="${c===pickedColor}"></button>`).join("");
@@ -1408,7 +1598,6 @@
   };
   let todos = tstore.load() || [];
   let todoView = "list";
-  let calFocus = null;
 
   const WDN = T.wdn;
   const ymd = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
@@ -1424,7 +1613,7 @@
     const d = parseYMD(s), base = `${d.getMonth()+1}/${d.getDate()}(${WDN[d.getDay()]})`;
     return d.getFullYear() === new Date().getFullYear() ? base : `${d.getFullYear()}/${base}`;
   }
-  function saveTodos(){ tstore.save(todos); renderTodos(); }
+  function saveTodos(){ tstore.save(todos); renderTodos(); syncNotices(); }
 
   function occursOn(t, ds){
     if(t.kind === "date") return t.date === ds;
@@ -1566,14 +1755,8 @@
   };
 
   $("vList").onclick = ()=>{ todoView = "list"; renderTodos(); };
-  $("vCal").onclick  = ()=>{ todoView = "cal"; renderTodos(); scrollToMonth(calFocus || todayStr()); };
-  $("calToday").onclick = ()=>{ calFocus = todayStr(); renderTodos(); scrollToMonth(calFocus); };
-
-  function jumpToAdd(dateVal){
-    if(dateVal !== undefined){ setAddKind("date"); $("tDate").value = dateVal; }
-    $("tName").focus();
-    $("tName").scrollIntoView({ behavior:"smooth", block:"center" });
-  }
+  $("vCal").onclick  = ()=>{ todoView = "cal"; renderTodos(); };
+  $("vMemo").onclick = ()=>{ todoView = "memo"; renderTodos(); };
 
   function todoRow(t){
     const { late, soon } = todoLateSoon(t);
@@ -1592,16 +1775,16 @@
     document.querySelectorAll("[data-tdel]").forEach(b=>{
       b.onclick = ()=>{ todos = todos.filter(x=>x.id !== b.dataset.tdel); saveTodos(); };
     });
-    document.querySelectorAll("[data-pickdate]").forEach(tr=>{
-      tr.onclick = ()=> jumpToAdd(tr.dataset.pickdate);
-    });
   }
 
   function renderTodos(){
     $("vList").setAttribute("aria-pressed", todoView === "list");
     $("vCal").setAttribute("aria-pressed",  todoView === "cal");
+    $("vMemo").setAttribute("aria-pressed", todoView === "memo");
     $("listView").style.display = todoView === "list" ? "" : "none";
     $("calView").style.display  = todoView === "cal"  ? "" : "none";
+    $("memoView").style.display = todoView === "memo" ? "" : "none";
+    $("todoAddBox").style.display = todoView === "memo" ? "none" : "";
     const dated = todos.filter(t=>t.kind !== "none")
       .map(t=>({ t, key: nextOccurrence(t) || "9999-99-99" }))
       .sort((a,b)=> a.key.localeCompare(b.key) || (a.t.done - b.t.done))
@@ -1610,79 +1793,481 @@
     $("todoDated").innerHTML = dated.length ? dated.map(todoRow).join("") : `<p class="todoEmpty">${T.todoDatedEmpty}</p>`;
     $("todoSomeday").innerHTML = someday.length ? someday.map(todoRow).join("") : `<p class="todoEmpty">${T.todoSomedayEmpty}</p>`;
     if(todoView === "cal") drawCalendar();
+    if(todoView === "memo") renderMemos();
     bindTodoRows();
   }
 
-  function calRange(){
-    const t = new Date();
-    let lo = new Date(t.getFullYear(), t.getMonth()-2, 1);
-    let hi = new Date(t.getFullYear(), t.getMonth()+12, 1);
-    const marks = [];
-    for(const x of todos){
-      if(x.kind === "date") marks.push(x.date);
-      else if(x.kind === "range"){ marks.push(x.dateFrom); marks.push(x.dateTo); }
-      else if(x.kind === "weekly" && x.until) marks.push(x.until);
-      else if(x.kind === "yearly" && x.until) marks.push(x.until);
+  // ── 日本の祝日（カレンダーで赤くする） ─────────────────────
+  // 祝日の法律の決まり（2020年より後）から、年ごとに計算する。春分の日・秋分の日は、
+  // 天文の計算から作られた式（1980〜2099年で合う）。日曜と重なったら次の平日が「振替休日」、
+  // 祝日にはさまれた平日は「国民の休日」
+  const HOLIDAY_EN = {"元日":"New Year's Day","成人の日":"Coming of Age Day","建国記念の日":"Foundation Day",
+    "天皇誕生日":"Emperor's Birthday","春分の日":"Vernal Equinox Day","昭和の日":"Showa Day","憲法記念日":"Constitution Day",
+    "みどりの日":"Greenery Day","こどもの日":"Children's Day","海の日":"Marine Day","山の日":"Mountain Day",
+    "敬老の日":"Respect for the Aged Day","秋分の日":"Autumnal Equinox Day","スポーツの日":"Sports Day","文化の日":"Culture Day",
+    "勤労感謝の日":"Labor Thanksgiving Day","振替休日":"Substitute Holiday","国民の休日":"Citizens' Holiday"};
+  const holidayCache = {};
+  function holidaysOf(y){
+    if(holidayCache[y]) return holidayCache[y];
+    const h = {};
+    const put = (m, d, name) => { h[`${y}-${pad(m)}-${pad(d)}`] = name; };
+    const monday = (m, n) => 1 + ((8 - new Date(y, m-1, 1).getDay()) % 7) + (n-1)*7;   // その月の n 回目の月曜
+    const equinox = base => Math.floor(base + 0.242194*(y-1980) - Math.floor((y-1980)/4));
+    put(1, 1, "元日");           put(1, monday(1, 2), "成人の日");
+    put(2, 11, "建国記念の日");  if(y >= 2020) put(2, 23, "天皇誕生日");
+    put(3, equinox(20.8431), "春分の日");
+    put(4, 29, "昭和の日");      put(5, 3, "憲法記念日"); put(5, 4, "みどりの日"); put(5, 5, "こどもの日");
+    put(7, monday(7, 3), "海の日");  put(8, 11, "山の日");
+    put(9, monday(9, 3), "敬老の日"); put(9, equinox(23.2488), "秋分の日");
+    put(10, monday(10, 2), "スポーツの日");
+    put(11, 3, "文化の日");      put(11, 23, "勤労感謝の日");
+    for(const k of Object.keys(h).sort()){
+      if(parseYMD(k).getDay() !== 0) continue;
+      const d = parseYMD(k);
+      do{ d.setDate(d.getDate()+1); }while(h[ymd(d)]);
+      h[ymd(d)] = "振替休日";
     }
-    if(calFocus) marks.push(calFocus);
-    for(const s of marks){
-      const d = parseYMD(s), m = new Date(d.getFullYear(), d.getMonth(), 1);
-      if(m < lo) lo = m;
-      if(m > hi) hi = m;
+    for(const k of Object.keys(h)){
+      const mid = parseYMD(k); mid.setDate(mid.getDate()+1);
+      const after = new Date(mid); after.setDate(after.getDate()+1);
+      if(!h[ymd(mid)] && h[ymd(after)] && mid.getDay() !== 0) h[ymd(mid)] = "国民の休日";
     }
-    return [lo, hi];
+    return (holidayCache[y] = h);
+  }
+  function holidayName(ds){
+    const n = holidaysOf(Number(ds.slice(0,4)))[ds];
+    return !n ? "" : LANG === "ja" ? n : (HOLIDAY_EN[n] || "Holiday");
+  }
+
+  // ── 月のカレンダー（壁かけのカレンダーのように、1か月を1枚で見る） ──────────
+  // 日を押すと、その日のやることが下に出て、そこから足せる。左右にすべらせると前後の月へ動く
+  const MONTH_EN = ["JANUARY","FEBRUARY","MARCH","APRIL","MAY","JUNE","JULY","AUGUST","SEPTEMBER","OCTOBER","NOVEMBER","DECEMBER"];
+  let calMonth = null;   // 見ている月（例 "2026-12"）
+  let calSel = null;     // えらんだ日（例 "2026-12-17"）
+  let calSlide = "";     // 月を動かした向き（すべるように見せる）
+
+  const calTodos = ds => todos.filter(t => t.kind !== "none" && occursOn(t, ds));
+  function calShift(n){
+    const [y, m] = calMonth.split("-").map(Number);
+    const d = new Date(y, m-1+n, 1);
+    calMonth = `${d.getFullYear()}-${pad(d.getMonth()+1)}`;
+    calSel = todayStr().slice(0,7) === calMonth ? todayStr() : calMonth + "-01";
+    calSlide = n > 0 ? "slideL" : "slideR";
+    renderTodos();
   }
 
   function drawCalendar(){
-    const [lo, hi] = calRange();
     const today = todayStr();
-    const todayYM = today.slice(0,7);
-    let html = "";
-    const cur = new Date(lo);
-    while(cur <= hi){
-      const y = cur.getFullYear(), m = cur.getMonth();
-      const ym = `${y}-${pad(m+1)}`;
-      const last = new Date(y, m+1, 0).getDate();
-      const rows = [];
-      for(let dn=1; dn<=last; dn++){
-        const ds = `${y}-${pad(m+1)}-${pad(dn)}`;
-        const list = todos.filter(t=>t.kind!=="none" && occursOn(t, ds));
-        if(list.length) rows.push({ ds, dn, list });
-      }
-      const isThisMon = ym === todayYM;
-      if(isThisMon && !rows.some(r=>r.ds===today)){
-        const dn = Number(today.slice(8,10));
-        const idx = rows.findIndex(r => r.dn > dn);
-        const row = { ds: today, dn, list: [] };
-        if(idx === -1) rows.push(row); else rows.splice(idx, 0, row);
-      }
-      const body = rows.length
-        ? rows.map(r=>{
-            const d = parseYMD(r.ds);
-            const cls = ["", r.ds===today?"today":"", r.ds===calFocus?"focus":""].join(" ").trim();
-            const its = r.list.length
-              ? r.list.map(t=>{
-                  const late = !t.done && r.ds < today;
-                  return `<span class="it ${t.done?'done':''} ${late?'late':''}">${esc(t.text)}</span>`;
-                }).join("")
-              : `<span class="none">${r.ds===today?T.calNoneToday:T.calNone}</span>`;
-            return `<tr class="${cls}" data-pickdate="${r.ds}"><td class="cd">${d.getMonth()+1}/${r.dn}(${WDN[d.getDay()]})</td><td class="ce">${its}</td></tr>`;
-          }).join("")
-        : "";
-      html += `<div class="mon" id="m-${ym}">
-        <div class="monTtl ${isThisMon?'thisMon':''}"><span class="tag">${T.calMonthLabelFmt(y, m+1)}</span></div>
-        ${rows.length ? `<table class="calTbl"><tbody>${body}</tbody></table>` : `<p class="calMonEmpty">${T.calMonEmpty}</p>`}
-      </div>`;
-      cur.setMonth(cur.getMonth()+1);
+    if(!calSel) calSel = today;
+    if(!calMonth) calMonth = calSel.slice(0,7);
+    const [y, m] = calMonth.split("-").map(Number);
+    const first = new Date(y, m-1, 1);
+    const weeks = Math.ceil((first.getDay() + new Date(y, m, 0).getDate()) / 7);
+    let cells = WDN.map((w, i) => `<div class="mcWd ${i === 0 ? "sun" : i === 6 ? "sat" : ""}">${w}</div>`).join("");
+    const d = new Date(y, m-1, 1 - first.getDay());
+    for(let i = 0; i < weeks*7; i++, d.setDate(d.getDate()+1)){
+      const ds = ymd(d), wd = d.getDay(), out = d.getMonth() !== m-1, hol = holidayName(ds);
+      const list = out ? [] : calTodos(ds);
+      const cls = ["mcDay", wd === 0 && "sun", wd === 6 && "sat", hol && "hol", out && "out",
+                   ds === today && "today", ds === calSel && "sel"].filter(Boolean).join(" ");
+      cells += `<button type="button" class="${cls}" data-cday="${ds}"><span class="mcD">${d.getDate()}</span>`
+        + (hol && !out ? `<span class="mcHol">${esc(hol)}</span>` : "")
+        + list.slice(0, 2).map(t => `<span class="mcIt ${t.done ? "done" : ""}">${esc(t.text)}</span>`).join("")
+        + (list.length > 2 ? `<span class="mcMore">${T.calMoreFmt(list.length - 2)}</span>` : "")
+        + `</button>`;
     }
-    $("calScroll").innerHTML = html;
+    $("mcal").innerHTML = `<div class="mcHead">
+        <span class="mcNum">${m}</span>
+        <span class="mcMeta"><span>${T.calYearFmt(y)}</span><b>${MONTH_EN[m-1]}</b>${T.oldMonths ? `<span>${T.oldMonths[m-1]}</span>` : ""}</span>
+        <span class="mcNav">
+          <button type="button" class="mcBtn mcToday" id="mcToday">${T.calToday}</button>
+          <button type="button" class="mcBtn" id="mcPrev" aria-label="${T.calPrev}">‹</button>
+          <button type="button" class="mcBtn" id="mcNext" aria-label="${T.calNext}">›</button>
+        </span>
+      </div>
+      <div class="mcGrid ${calSlide}">${cells}</div>`;
+    calSlide = "";
+
+    const sd = parseYMD(calSel), shol = holidayName(calSel), slist = calTodos(calSel);
+    $("calDay").innerHTML = `<div class="calDayTtl"><span>${T.calDayFmt(sd.getMonth()+1, sd.getDate(), WDN[sd.getDay()])}</span>${shol ? `<span class="hol">${esc(shol)}</span>` : ""}</div>
+      ${slist.length ? slist.map(todoRow).join("") : `<p class="todoEmpty">${T.calDayEmpty}</p>`}
+      <div class="calDayAdd">
+        <input type="text" id="calAddName" maxlength="24" placeholder="${T.calAddPh}">
+        <button type="button" class="add" id="calAddBtn">${T.submitAdd}</button>
+      </div>
+      <p class="warn" id="calAddWarn"></p>`;
+
+    $("mcal").querySelectorAll("[data-cday]").forEach(b => b.onclick = () => {
+      const ds = b.dataset.cday;
+      if(ds.slice(0,7) !== calMonth){ calSlide = ds < calMonth ? "slideR" : "slideL"; calMonth = ds.slice(0,7); }
+      calSel = ds;
+      renderTodos();
+    });
+    $("mcPrev").onclick = () => calShift(-1);
+    $("mcNext").onclick = () => calShift(1);
+    $("mcToday").onclick = () => { calSel = todayStr(); calMonth = calSel.slice(0,7); renderTodos(); };
+    const add = () => {
+      const text = $("calAddName").value.trim().slice(0,24);
+      if(!text){ $("calAddWarn").textContent = T.todoWarnTextRequired; return; }
+      todos.push({ id: Date.now() + "_" + Math.random().toString(36).slice(2,6), text, done:false, kind:"date", date: calSel });
+      saveTodos();
+    };
+    $("calAddBtn").onclick = add;
+    // 日本語の変換を決めるときの Enter では足さない
+    $("calAddName").onkeydown = e => { if(e.key === "Enter" && !e.isComposing && e.keyCode !== 229) add(); };
   }
 
-  function scrollToMonth(ds){
-    const el = document.getElementById("m-" + ds.slice(0,7));
-    const box = $("calScroll");
-    if(el && box) box.scrollTop = Math.max(0, el.offsetTop - box.offsetTop - 4);
+  // 左右にすべらせて、前後の月へ（たてのスクロールはそのまま）
+  (function(){
+    let sx = 0, sy = 0, on = false;
+    const box = $("mcal");
+    box.addEventListener("touchstart", e => { const t = e.touches[0]; sx = t.clientX; sy = t.clientY; on = true; }, { passive: true });
+    box.addEventListener("touchend", e => {
+      if(!on) return;
+      on = false;
+      const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy;
+      if(Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) calShift(dx < 0 ? 1 : -1);
+    }, { passive: true });
+  })();
+
+  // ── メモ（iPhone のメモのように、なんでも書いておける） ──────────────
+  // localStorage の "memo"。1件は { id, title, body, created, updated }（時刻はミリ秒）。
+  // 書いたそばから少し待って保存する。中身が空のまま閉じたメモは残さない。
+  // サインイン中は、ほかの記録と一緒にサーバーへ送る（SYNC_KEYS）
+  const mstore = {
+    load(){ try{ const a = JSON.parse(localStorage.getItem("memo") || "[]"); return Array.isArray(a) ? a : []; }catch(e){ return []; } },
+    save(v){ try{ localStorage.setItem("memo", JSON.stringify(v)); }catch(e){} }
+  };
+  let memos = mstore.load();
+  let memoId = null;      // 開いているメモ
+  let memoTimer = 0;
+  let memoDelTimer = 0;
+
+  const textLines = s => String(s || "").split("\n").map(x => x.trim()).filter(Boolean);
+  // 一覧に出す1行目（タイトル。なければ本文の1行目）と2行目
+  function memoLines(x){
+    const t = String(x.title || "").trim(), b = textLines(x.body);
+    return t ? [t, b[0] || ""] : [b[0] || "", b[1] || ""];
   }
+  function memoTime(ts, long){
+    const d = new Date(ts || 0), ds = ymd(d), hm = pad(d.getHours()) + ":" + pad(d.getMinutes());
+    if(long) return T.memoLongFmt(d.getFullYear(), d.getMonth()+1, d.getDate(), hm);
+    if(ds === todayStr()) return hm;
+    if(dayDiff(ds) === -1) return T.yesterdayLabel;
+    return d.getFullYear() === new Date().getFullYear() ? `${d.getMonth()+1}/${d.getDate()}` : `${d.getFullYear()}/${d.getMonth()+1}/${d.getDate()}`;
+  }
+  function renderMemos(){
+    const q = $("memoSearch").value.trim().toLowerCase();
+    const list = memos.slice().sort((a, b) => (b.updated || 0) - (a.updated || 0))
+      .filter(x => !q || (String(x.title || "") + "\n" + String(x.body || "")).toLowerCase().includes(q));
+    $("memoCount").textContent = T.memoCountFmt(memos.length);
+    $("memoList").className = list.length ? "memoList" : "";
+    $("memoList").innerHTML = list.length
+      ? list.map(x => {
+          const [head, second] = memoLines(x);
+          return `<button type="button" class="memoRow" data-memo="${esc(x.id)}"><b>${esc(head || T.memoUntitled)}</b><span><i>${memoTime(x.updated)}</i>${esc(second || T.memoNoText)}</span></button>`;
+        }).join("")
+      : `<p class="todoEmpty">${q ? T.memoNoHit : T.memoEmpty}</p>`;
+    $("memoList").querySelectorAll("[data-memo]").forEach(b => b.onclick = () => openMemo(b.dataset.memo));
+  }
+  function openMemo(id){
+    let x = id && memos.find(m => m.id === id);
+    if(!x){
+      const now = Date.now();
+      x = { id: "m" + now.toString(36) + Math.random().toString(36).slice(2,6), title: "", body: "", created: now, updated: now };
+      memos.push(x);
+    }
+    memoId = x.id;
+    $("memoTitle").value = x.title || "";
+    $("memoBody").value = x.body || "";
+    $("memoWhen").textContent = memoTime(x.updated, true);
+    disarmMemoDel();
+    $("memoEd").style.display = "flex";
+    document.body.classList.add("memoOpen");
+    if(!id) $("memoTitle").focus();
+  }
+  function saveMemo(){
+    clearTimeout(memoTimer);
+    const x = memos.find(m => m.id === memoId);
+    if(!x) return;
+    const title = $("memoTitle").value, body = $("memoBody").value;
+    if(title === x.title && body === x.body) return;
+    x.title = title; x.body = body; x.updated = Date.now();
+    $("memoWhen").textContent = memoTime(x.updated, true);
+    mstore.save(memos);
+  }
+  function closeMemo(){
+    saveMemo();
+    const x = memos.find(m => m.id === memoId);
+    if(x && !String(x.title || "").trim() && !String(x.body || "").trim()){
+      memos = memos.filter(m => m !== x);
+      mstore.save(memos);
+    }
+    memoId = null;
+    disarmMemoDel();
+    if(document.activeElement) document.activeElement.blur();
+    $("memoEd").style.display = "none";
+    document.body.classList.remove("memoOpen");
+    renderMemos();
+  }
+  function disarmMemoDel(){
+    clearTimeout(memoDelTimer);
+    memoDelTimer = 0;
+    $("memoDel").classList.remove("armed");
+    $("memoDel").textContent = T.memoDel;
+  }
+  $("memoNewBtn").setAttribute("aria-label", T.memoNewAria);
+  $("memoNewBtn").onclick = () => openMemo(null);
+  $("memoSearch").oninput = renderMemos;
+  ["memoTitle", "memoBody"].forEach(k => $(k).addEventListener("input", () => {
+    clearTimeout(memoTimer);
+    memoTimer = setTimeout(saveMemo, 300);
+  }));
+  // タイトルで Enter を押したら本文へ（日本語の変換を決める Enter はそのまま）
+  $("memoTitle").addEventListener("keydown", e => {
+    if(e.key === "Enter" && !e.isComposing && e.keyCode !== 229){ e.preventDefault(); $("memoBody").focus(); }
+  });
+  $("memoBack").onclick = closeMemo;
+  $("memoDone").onclick = () => { saveMemo(); if(document.activeElement) document.activeElement.blur(); };
+  // 削除はまちがえて押さないよう、2回押したときだけ
+  $("memoDel").onclick = () => {
+    if(!memoDelTimer){
+      $("memoDel").classList.add("armed");
+      $("memoDel").textContent = T.memoDelAgain;
+      memoDelTimer = setTimeout(disarmMemoDel, 3000);
+      return;
+    }
+    memos = memos.filter(m => m.id !== memoId);
+    mstore.save(memos);
+    memoId = null;
+    closeMemo();
+  };
+  document.addEventListener("visibilitychange", () => { if(document.visibilityState === "hidden" && memoId) saveMemo(); });
+
+  // ── 目覚ましと通知 ─────────────────────────────
+  // iPhone のアプリでは、build_ios.sh が足した部品（Capacitor.Plugins.Notice）に頼む。
+  //  目覚まし … iOS 26 からの「アラーム」の機能（AlarmKit）。マナーモードでも鳴り、時計アプリと同じ画面で止める。
+  //             それより前の iOS では、通知の音で知らせる（マナーモードでは鳴らない）
+  //  通知     … よていが始まるとき（毎日）と、やることがある日（決めた時刻に、その日のやることを並べる）
+  // どちらもこの iPhone だけの設定（サインインしても引き継がない。目覚ましは iPhone ごとに入れるものなので）。
+  // ブラウザで開いたときは部品がないので、鳴らない・届かないことを伝える
+  const Notice = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Notice;
+  const astore = {
+    load(){ try{ const a = JSON.parse(localStorage.getItem("mezamashi") || "[]"); return Array.isArray(a) ? a : []; }catch(e){ return []; } },
+    save(v){ try{ localStorage.setItem("mezamashi", JSON.stringify(v)); }catch(e){} }
+  };
+  const nstore = {
+    load(){ try{ return JSON.parse(localStorage.getItem("tsuuchi") || "{}") || {}; }catch(e){ return {}; } },
+    save(v){ try{ localStorage.setItem("tsuuchi", JSON.stringify(v)); }catch(e){} }
+  };
+  let alarms = astore.load();
+  let nset = Object.assign({ plan: false, todo: false, todoTime: "08:00" }, nstore.load());
+  const nativeState = { notify: "prompt", alarmKit: false, alarm: "none" };
+  let aDays = [];
+  let noticeTimer = 0;
+  // 起動の途中（下の initNative より前）に予定ややることが保存されても、まだ通知を入れ直さない。
+  // var にしているのは、宣言より前に呼ばれても使えるようにするため
+  var noticeReady = false;
+
+  const newUuid = () => (crypto.randomUUID ? crypto.randomUUID()
+    : "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, c => { const r = Math.random()*16|0; return (c === "x" ? r : (r & 3 | 8)).toString(16); }));
+  // 次に鳴る時刻（ミリ秒）
+  function nextRing(a){
+    const base = new Date(); base.setSeconds(0, 0);
+    for(let i = 0; i <= 7; i++){
+      const d = new Date(base); d.setDate(d.getDate() + i); d.setHours(a.h, a.mi, 0, 0);
+      if(d.getTime() <= Date.now()) continue;
+      if(!a.days.length || a.days.includes(d.getDay())) return d.getTime();
+    }
+    return null;
+  }
+  // 1回だけの目覚ましは、鳴る時刻を過ぎたらオフにする
+  function expireAlarms(){
+    let changed = false;
+    alarms.forEach(a => { if(a.on && !a.days.length && a.at && Date.now() >= a.at){ a.on = false; changed = true; } });
+    if(changed) astore.save(alarms);
+  }
+  function daysLabel(days){
+    const k = days.slice().sort().join(",");
+    if(!days.length) return T.alarmOnce;
+    if(days.length === 7) return T.alarmEveryday;
+    if(k === "1,2,3,4,5") return T.alarmWeekdays;
+    if(k === "0,6") return T.alarmWeekend;
+    return days.slice().sort().map(d => WDN[d]).join("・");
+  }
+  function untilText(ts){
+    const min = Math.max(1, Math.ceil((ts - Date.now()) / 60000));
+    return min >= 1440 ? T.dayCountFmt(Math.floor(min / 1440)) : T.durFmt(Math.floor(min / 60), min % 60);
+  }
+
+  function renderAlarms(){
+    expireAlarms();
+    $("alarmSub").textContent = !Notice ? T.nativeOnly : nativeState.alarmKit ? T.alarmSubKit : T.alarmSubNotify;
+    const list = alarms.slice().sort((a, b) => (a.h*60 + a.mi) - (b.h*60 + b.mi));
+    $("alarmList").innerHTML = list.length ? list.map(a => `<div class="alarm ${a.on ? "" : "off"}">
+        <span class="at">${pad(a.h)}:${pad(a.mi)}</span>
+        <span class="an"><b>${esc(a.name || T.alarmDefaultName)}</b>${daysLabel(a.days)}</span>
+        <button class="switch" role="switch" aria-checked="${a.on}" data-aon="${esc(a.id)}" aria-label="${T.alarmToggleAria}"></button>
+        <button class="x" data-adel="${esc(a.id)}" aria-label="${T.delAria}">×</button>
+      </div>`).join("") : `<p class="todoEmpty">${T.alarmEmpty}</p>`;
+    $("alarmList").querySelectorAll("[data-aon]").forEach(b => b.onclick = async () => {
+      const a = alarms.find(x => x.id === b.dataset.aon);
+      if(!a) return;
+      a.on = !a.on;
+      if(a.on) a.at = a.days.length ? null : nextRing(a);
+      astore.save(alarms);
+      renderAlarms();
+      if(a.on) await alarmAllowed(a);
+      syncAlarms();
+    });
+    $("alarmList").querySelectorAll("[data-adel]").forEach(b => b.onclick = () => {
+      alarms = alarms.filter(x => x.id !== b.dataset.adel);
+      astore.save(alarms);
+      $("aNote").textContent = "";
+      renderAlarms();
+      syncAlarms();
+    });
+  }
+  function renderNotices(){
+    $("nPlan").setAttribute("aria-checked", String(!!nset.plan));
+    $("nTodo").setAttribute("aria-checked", String(!!nset.todo));
+    $("nTodoTime").value = nset.todoTime;
+  }
+
+  async function askNotify(){
+    if(!Notice) return false;
+    if(nativeState.notify === "granted") return true;
+    const r = await Notice.askNotify().catch(() => ({ granted: false }));
+    nativeState.notify = r && r.granted ? "granted" : "denied";
+    return nativeState.notify === "granted";
+  }
+  async function askAlarm(){
+    if(!Notice) return false;
+    if(!nativeState.alarmKit) return askNotify();
+    if(nativeState.alarm === "granted") return true;
+    const r = await Notice.askAlarm().catch(() => ({ granted: false }));
+    nativeState.alarm = r && r.granted ? "granted" : "denied";
+    return nativeState.alarm === "granted";
+  }
+  // 許可を聞き、だめなら理由を、よければ「あと○時間で鳴ります」を出す
+  async function alarmAllowed(a){
+    $("aWarn").textContent = ""; $("aNote").textContent = "";
+    const ok = await askAlarm();
+    if(!Notice) $("aWarn").textContent = T.nativeOnly;
+    else if(!ok) $("aWarn").textContent = nativeState.alarmKit ? T.alarmDenied : T.noticeDenied;
+    else{ const t = nextRing(a); if(t) $("aNote").textContent = T.alarmInFmt(untilText(t)); }
+    return ok;
+  }
+
+  // 目覚ましを iPhone に入れ直す
+  function syncAlarms(){
+    if(!Notice) return;
+    if(!nativeState.alarmKit){ syncNotices(); return; }   // 通知で代わりに知らせる
+    const list = alarms.filter(a => a.on).map(a => ({ id: a.id, h: a.h, mi: a.mi, days: a.days, title: a.name || T.alarmDefaultName }));
+    Notice.setAlarms({ items: list, stop: T.alarmStop }).catch(e => console.warn("alarm sync failed", e));
+  }
+  // 通知の予約を、いまの予定・やること・設定に合わせて入れ直す（少し待ってまとめて1回）。
+  // iPhone は通知の予約を64件までしか持てないので、目覚まし・よてい・やること（近い日から）の順に60件まで
+  function syncNotices(){
+    if(!noticeReady || !Notice) return;
+    clearTimeout(noticeTimer);
+    noticeTimer = setTimeout(sendNotices, 400);
+  }
+  function sendNotices(){
+    const out = [];
+    if(!nativeState.alarmKit){
+      for(const a of alarms){
+        if(!a.on) continue;
+        const title = a.name || T.alarmDefaultName, body = `${pad(a.h)}:${pad(a.mi)}`;
+        if(!a.days.length){
+          if(!a.at) continue;
+          const d = new Date(a.at);
+          out.push({ id: `a_${a.id}`, title, body, y: d.getFullYear(), mo: d.getMonth()+1, d: d.getDate(), h: a.h, mi: a.mi });
+        }else a.days.forEach(wd => out.push({ id: `a_${a.id}_${wd}`, title, body, wd: wd + 1, h: a.h, mi: a.mi }));
+      }
+    }
+    if(nset.plan){
+      items.forEach((it, i) => out.push({ id: `p_${i}`, title: it.name, body: T.noticePlanBody(toHM(it.from), toHM(it.to)),
+                                          h: Math.floor(it.from / 60) % 24, mi: it.from % 60 }));
+    }
+    if(nset.todo){
+      const [th, tm] = (nset.todoTime || "08:00").split(":").map(Number);
+      const now = new Date(), base = parseYMD(todayStr());
+      for(let i = 0; i < 60 && out.length < 60; i++){
+        if(i === 0 && now.getHours()*60 + now.getMinutes() >= th*60 + tm) continue;
+        const d = new Date(base); d.setDate(d.getDate() + i);
+        const ds = ymd(d);
+        const list = todos.filter(t => !t.done && t.kind !== "none" && occursOn(t, ds));
+        if(!list.length) continue;
+        out.push({ id: `t_${ds}`, title: T.noticeTodoTitle, body: T.noticeTodoBody(list.slice(0, 3).map(t => t.text), list.length - 3),
+                   y: d.getFullYear(), mo: d.getMonth()+1, d: d.getDate(), h: th, mi: tm });
+      }
+    }
+    Notice.setNotices({ items: out.slice(0, 60) }).catch(e => console.warn("notice sync failed", e));
+  }
+
+  $("aDays").innerHTML = WDN.map((w, i) => `<button type="button" class="wday" data-ad="${i}" aria-pressed="false">${w}</button>`).join("");
+  $("aDays").querySelectorAll(".wday").forEach(b => b.onclick = () => {
+    const d = +b.dataset.ad, i = aDays.indexOf(d);
+    if(i === -1) aDays.push(d); else aDays.splice(i, 1);
+    b.setAttribute("aria-pressed", String(i === -1));
+  });
+  $("aAdd").onclick = async () => {
+    $("aWarn").textContent = ""; $("aNote").textContent = "";
+    const v = $("aTime").value;
+    if(!v) return;
+    const [h, mi] = v.split(":").map(Number);
+    const a = { id: newUuid(), h, mi, days: aDays.slice().sort(), name: $("aName").value.trim().slice(0, 12), on: true, at: null };
+    if(!a.days.length) a.at = nextRing(a);
+    alarms.push(a);
+    astore.save(alarms);
+    $("aName").value = "";
+    aDays = [];
+    $("aDays").querySelectorAll(".wday").forEach(b => b.setAttribute("aria-pressed", "false"));
+    renderAlarms();
+    await alarmAllowed(a);
+    syncAlarms();
+  };
+  async function switchNotice(key){
+    $("nWarn").textContent = "";
+    let on = !nset[key];
+    if(on && !(await askNotify())){
+      $("nWarn").textContent = Notice ? T.noticeDenied : T.nativeOnly;
+      on = false;
+    }
+    nset[key] = on;
+    nstore.save(nset);
+    renderNotices();
+    syncNotices();
+  }
+  $("nPlan").onclick = () => switchNotice("plan");
+  $("nTodo").onclick = () => switchNotice("todo");
+  $("nTodoTime").onchange = () => {
+    nset.todoTime = $("nTodoTime").value || "08:00";
+    nstore.save(nset);
+    syncNotices();
+  };
+  $("nPlan").setAttribute("aria-label", T.noticePlan);
+  $("nTodo").setAttribute("aria-label", T.noticeTodo);
+
+  async function initNative(){
+    renderAlarms();
+    renderNotices();
+    if(!Notice) return;
+    try{ Object.assign(nativeState, await Notice.status()); }catch(e){}
+    noticeReady = true;
+    renderAlarms();
+    syncAlarms();
+    syncNotices();
+  }
+  // 日が変わってから開いたときも、1回だけの目覚ましとやることの通知を合わせ直す
+  document.addEventListener("visibilitychange", () => {
+    if(document.visibilityState !== "visible") return;
+    const before = JSON.stringify(alarms);
+    renderAlarms();
+    if(JSON.stringify(alarms) !== before) syncAlarms();
+    syncNotices();
+  });
 
   document.querySelectorAll(".tab").forEach(btn=>{
     btn.onclick = ()=>{
@@ -1881,7 +2466,7 @@
       renderFocus({ animate: true });
     };
   });
-  // 「つり」を開いたときは、数字を0から数え上げ、棒と目標の線をのばして見せる
+  // 「集中釣り」を開いたときは、数字を0から数え上げ、棒と目標の線をのばして見せる
   document.querySelector('.tab[data-page="fish"]').addEventListener("click", () => renderFocus({ animate: true, fromZero: true }));
   // 日付が変わっていることがあるので、アプリに戻ってきたら作り直す
   document.addEventListener("visibilitychange", () => { if(document.visibilityState === "visible") renderFocus({}); });
@@ -2679,6 +3264,7 @@
   drawWorms(); drawPond(); drawCreel();
   renderFocus({});
   renderTodos();
+  initNative();
   renderMySets();
   checkAutoMySet();
   render();
@@ -2716,10 +3302,10 @@
   })();
 
   // ── アカウント同期(Sign in with Apple) ──────────────────
-  // 予定・やることリスト・マイセット・釣った魚・集中の記録・決済用deviceIdを、まとめて1つのJSONとして
+  // 予定・やることリスト・マイセット・釣った魚・集中の記録・メモ・決済用deviceIdを、まとめて1つのJSONとして
   // サーバー(tsuri-server の /api/sync)に保存/復元する。ログインしていない間は何もしない。
   const ACCOUNT_KEY = "tsuriAccountId";
-  const SYNC_KEYS = ["ichinichi", "myClockSets", "myClockSetsAutoDate", "yarukoto", "tsuri", "tsuriDeviceId", "tsuriLog"];
+  const SYNC_KEYS = ["ichinichi", "myClockSets", "myClockSetsAutoDate", "yarukoto", "tsuri", "tsuriDeviceId", "tsuriLog", "memo"];
   const getAccountId = () => localStorage.getItem(ACCOUNT_KEY);
 
   function collectSyncData(){
@@ -2780,6 +3366,9 @@
     // 集中の記録は、釣りの番号(id)で重ならないように合わせ、垂らした順に並べる
     merged.tsuriLog = JSON.stringify(mergeById(parseArr(local.tsuriLog), parseArr(server.tsuriLog), (a) => a)
       .sort((a, b) => (a.at || 0) - (b.at || 0)));
+    // メモは、同じメモなら あとで書き直したほうを残す
+    merged.memo = JSON.stringify(mergeById(parseArr(local.memo), parseArr(server.memo),
+      (a, b) => ((b.updated || 0) > (a.updated || 0) ? b : a)));
     return merged;
   }
   async function pushSync(){
