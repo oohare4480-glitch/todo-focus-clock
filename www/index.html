@@ -285,6 +285,9 @@
   /* メモの画面。右から入ってきて、うしろの画面は少し左へずれて暗くなる（iPhone の画面の切りかえと同じ）。
      位置は JS が transform で決める（指で引いているときも同じ） */
   .memoEd{position:fixed;left:0;right:0;top:0;bottom:0;z-index:60;display:flex;flex-direction:column;background:var(--kami);padding-top:env(safe-area-inset-top);box-shadow:-10px 0 30px rgba(20,16,40,.16);transform:translateX(100%);will-change:transform}
+  /* キーボードが出ると、メモの画面はキーボードの上までになる（fitVV）。iPhone のキーボードは透けていて角も丸いので、
+     そのうしろやまわりにうしろの画面が見えないよう、メモの画面の下を同じ色でずっと下まで埋めておく */
+  .memoEd::after{content:"";position:absolute;left:0;right:0;top:100%;height:100vh;background:inherit;pointer-events:none}
   .memoShade{position:fixed;inset:0;z-index:59;background:rgba(20,16,40,.2);opacity:0;pointer-events:none}
   .memoBar{display:flex;align-items:center;gap:4px;width:100%;max-width:476px;margin:0 auto;padding:8px 18px 4px}
   .memoBar .sp{flex:1}
