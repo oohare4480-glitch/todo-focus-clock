@@ -690,12 +690,17 @@ enum WakeAlarms {
             let rec: Alarm.Schedule.Relative.Recurrence = days.isEmpty ? .never : .weekly(days.map { week[$0] })
             let rule = Alarm.Schedule.Relative(time: Alarm.Schedule.Relative.Time(hour: h, minute: mi), repeats: rec)
             let cfg = config(title: title, snooze: snooze, words: words, me: id, parent: id.uuidString, schedule: .relative(rule))
-            do {
-                _ = try await m.schedule(id: id, configuration: cfg)
-                kept[id.uuidString] = sig
-                n += 1
-            } catch {
-                print("目覚ましを入れられませんでした:", error)
+            // 消した直後に同じ番号で入れ直すと、断られることがあるので、少し待って3回まで試す
+            for i in 0..<3 {
+                do {
+                    _ = try await m.schedule(id: id, configuration: cfg)
+                    kept[id.uuidString] = sig
+                    n += 1
+                    break
+                } catch {
+                    print("目覚ましを入れられませんでした:", error)
+                    try? await Task.sleep(nanoseconds: UInt64(400_000_000 * (i + 1)))
+                }
             }
         }
         UserDefaults.standard.set(kept, forKey: "wakeAlarmSigs")

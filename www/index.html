@@ -3227,7 +3227,9 @@
       const a = alarms.find(x => x.id === id);
       if(!v || !a){ closeEdit(); return; }
       const [h, mi] = v.split(":").map(Number);
-      Object.assign(a, { h, mi, days: aDays.slice().sort(), name: $("aName").value.trim().slice(0, 12), snooze: aSnooze, on: true, ended: null });
+      // 直したら新しい番号にする（iPhone は、消した直後に同じ番号で入れ直すと断ることがあり、鳴らなくなっていた）。
+      // 前の番号の目覚ましと、それのスヌーズは、iPhone の側で消える
+      Object.assign(a, { id: newUuid(), h, mi, days: aDays.slice().sort(), name: $("aName").value.trim().slice(0, 12), snooze: aSnooze, on: true, ended: null });
       a.at = a.days.length ? null : nextRing(a);
       astore.save(alarms);
       closeEdit();
@@ -3477,9 +3479,9 @@
   document.addEventListener("visibilitychange", () => {
     if(document.visibilityState !== "visible") return;
     if(noticeReady) loadSnoozes();
-    const before = JSON.stringify(alarms);
     renderAlarms();
-    if(JSON.stringify(alarms) !== before) syncAlarms();
+    // 開くたびに iPhone の目覚ましと合わせる（入れそこねたものがあっても、ここで入れ直す。変わっていないものは触らない）
+    syncAlarms();
     syncNotices();
   });
 
