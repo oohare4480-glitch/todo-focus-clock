@@ -138,7 +138,7 @@ old = "window?.rootViewController = CAPBridgeViewController()"
 if s.count(old) != 1 or s.count("import Capacitor\n") != 1:
     sys.exit("SceneDelegate.swift の作りが変わっていて、弾むスクロールを入れられません:\n" + s)
 s = s.replace("import Capacitor\n", "import Capacitor\nimport WebKit\nimport SwiftUI\nimport UserNotifications\n"
-              "#if canImport(AlarmKit)\nimport AlarmKit\n#endif\n")
+              "#if canImport(AlarmKit)\nimport AlarmKit\nimport AppIntents\n#endif\n")
 s = s.replace(old, "window?.rootViewController = BounceViewController()")
 s += """
 // 画面の端までスクロールしたとき、止まらずに弾むようにする（build_ios.sh が足したもの）。
@@ -405,10 +405,68 @@ struct WakeWords {
     let snoozing: String
 }
 
+// 本体のボタン（音量・電源）で止められたときや、画面の「スヌーズ」を押したとき（AlarmKit の stopIntent）。
+// AlarmKit では、本体のボタンは目覚ましを「止める」と決まっていて変えられない（Apple の AlarmKit FAQ の Q7）。
+// 止められたら、この知らせが来る（同じ FAQ の Q4）ので、それを合図に、決めた分だけあとにもう一度鳴らす
+@available(iOS 26.0, *)
+struct WakeSnoozeIntent: LiveActivityIntent {
+    static let title: LocalizedStringResource = "Snooze"
+    static let isDiscoverable = false
+    @Parameter(title: "Parent") var parent: String
+    @Parameter(title: "Label") var label: String
+    @Parameter(title: "Minutes") var minutes: Int
+    @Parameter(title: "Stop") var stopText: String
+    @Parameter(title: "Snooze") var snoozeText: String
+    @Parameter(title: "Snoozing") var snoozingText: String
+    init() {
+        self.parent = ""
+        self.label = ""
+        self.minutes = 9
+        self.stopText = "Stop"
+        self.snoozeText = "Snooze"
+        self.snoozingText = "Snoozing"
+    }
+    init(parent: String, label: String, minutes: Int, stopText: String, snoozeText: String, snoozingText: String) {
+        self.parent = parent
+        self.label = label
+        self.minutes = minutes
+        self.stopText = stopText
+        self.snoozeText = snoozeText
+        self.snoozingText = snoozingText
+    }
+    func perform() async throws -> some IntentResult {
+        await WakeAlarms.snoozeLater(parent: parent, title: label, minutes: minutes,
+                                     words: WakeWords(stop: stopText, snooze: snoozeText, snoozing: snoozingText))
+        return .result()
+    }
+}
+
+// 画面の「止める」（本当に止める）。鳴っている目覚ましを止め、待っているスヌーズも消す
+@available(iOS 26.0, *)
+struct WakeEndIntent: LiveActivityIntent {
+    static let title: LocalizedStringResource = "Stop"
+    static let isDiscoverable = false
+    @Parameter(title: "Alarm") var alarm: String
+    @Parameter(title: "Parent") var parent: String
+    init() {
+        self.alarm = ""
+        self.parent = ""
+    }
+    init(alarm: String, parent: String) {
+        self.alarm = alarm
+        self.parent = parent
+    }
+    func perform() async throws -> some IntentResult {
+        await WakeAlarms.end(alarm: alarm, parent: parent)
+        return .result()
+    }
+}
+
 // 目覚まし（AlarmKit）。入れた目覚ましの中身を覚えておき（wakeAlarmSigs）、変わったものだけ入れ直す
 // （鳴っている目覚ましを、アプリを開いただけで止めてしまわないように）
-// スヌーズ: 鳴っているときに「スヌーズ」を押すと、決めた分だけ待ってからもう一度鳴る（iPhone が数えてくれる。
-// 待っているあいだは、ロック画面とダイナミックアイランドに残り時間が出る。出す部品は WakeWidget）
+// スヌーズありの目覚ましのボタン: 本体のボタンでも同じことになる「止める」の側を「スヌーズ」にし、
+// 本当に止めるのは、もう1つのボタン（「止める」）にする。スヌーズは、決めた分だけあとに鳴る1回だけの目覚ましを
+// 入れて行う（覚えておく場所は wakeSnoozes。もとの目覚ましを切ったり消したりしたら、待っているスヌーズも消す）
 @available(iOS 26.0, *)
 @MainActor
 enum WakeAlarms {
@@ -430,6 +488,82 @@ enum WakeAlarms {
         return LocalizedStringResource(String.LocalizationValue(s))
     }
 
+    // me … この目覚ましの id。parent … もとの目覚まし（ページで足したもの）の id。スヌーズで入れたものも、もとの id を持つ
+    // wait … スヌーズで入れるとき、鳴るまでの秒（そのあいだ、ロック画面とダイナミックアイランドに残り時間が出る）
+    static func config(title: String, snooze: Int, words: WakeWords, me: UUID, parent: String,
+                       schedule: Alarm.Schedule?, wait: Int = 0) -> AlarmManager.AlarmConfiguration<WakeMeta> {
+        let tint = Color(red: 0x7F / 255.0, green: 0x70 / 255.0, blue: 0xF2 / 255.0)
+        if snooze > 0 {
+            let snoozeButton = AlarmButton(text: text(words.snooze), textColor: .white, systemImageName: "zzz")
+            let endButton = AlarmButton(text: text(words.stop), textColor: .white, systemImageName: "stop.circle")
+            let alert = AlarmPresentation.Alert(title: text(title), stopButton: snoozeButton,
+                                                secondaryButton: endButton, secondaryButtonBehavior: .custom)
+            var presentation = AlarmPresentation(alert: alert)
+            var countdown: Alarm.CountdownDuration? = nil
+            if wait > 0 {
+                presentation = AlarmPresentation(alert: alert,
+                                                 countdown: AlarmPresentation.Countdown(title: text(words.snoozing), pauseButton: nil),
+                                                 paused: nil)
+                countdown = Alarm.CountdownDuration(preAlert: TimeInterval(wait), postAlert: nil)
+            }
+            let attrs = AlarmAttributes<WakeMeta>(presentation: presentation, tintColor: tint)
+            return AlarmManager.AlarmConfiguration<WakeMeta>(
+                countdownDuration: countdown, schedule: schedule, attributes: attrs,
+                stopIntent: WakeSnoozeIntent(parent: parent, label: title, minutes: snooze, stopText: words.stop,
+                                             snoozeText: words.snooze, snoozingText: words.snoozing),
+                secondaryIntent: WakeEndIntent(alarm: me.uuidString, parent: parent))
+        }
+        let stopButton = AlarmButton(text: text(words.stop), textColor: .white, systemImageName: "stop.circle")
+        let attrs = AlarmAttributes<WakeMeta>(presentation: AlarmPresentation(alert: AlarmPresentation.Alert(title: text(title), stopButton: stopButton)),
+                                              tintColor: tint)
+        return AlarmManager.AlarmConfiguration<WakeMeta>(countdownDuration: nil, schedule: schedule, attributes: attrs)
+    }
+
+    // スヌーズで入れた目覚まし { その id: "もとの目覚ましの id|いつまで覚えておくか（1970年からの秒）" }
+    static func snoozes() -> [String: String] {
+        return (UserDefaults.standard.dictionary(forKey: "wakeSnoozes") as? [String: String]) ?? [:]
+    }
+    static func saveSnoozes(_ f: [String: String]) {
+        UserDefaults.standard.set(f, forKey: "wakeSnoozes")
+    }
+
+    // 本体のボタンや「スヌーズ」で止められたあと。決めた分だけあとに、同じ目覚ましをもう一度鳴らす
+    static func snoozeLater(parent: String, title: String, minutes: Int, words: WakeWords) async {
+        let now = Date().timeIntervalSince1970
+        // 「止める」を押した直後（止める側で印を付けている）なら、もう鳴らさない
+        if now - UserDefaults.standard.double(forKey: "wakeEnded." + parent) < 30 { return }
+        let mins = min(max(minutes, 1), 60)
+        let at = Date().addingTimeInterval(TimeInterval(mins * 60))
+        let id = UUID()
+        let cfg = config(title: title, snooze: mins, words: words, me: id, parent: parent, schedule: nil, wait: mins * 60)
+        do {
+            _ = try await AlarmManager.shared.schedule(id: id, configuration: cfg)
+            // 入れているあいだに「止める」が押されていたら、入れたスヌーズを消す
+            if Date().timeIntervalSince1970 - UserDefaults.standard.double(forKey: "wakeEnded." + parent) < 30 {
+                try? AlarmManager.shared.cancel(id: id)
+                return
+            }
+            var f = snoozes()
+            f[id.uuidString] = parent + "|" + String(Int(at.timeIntervalSince1970) + 900)
+            saveSnoozes(f)
+        } catch {
+            print("スヌーズの目覚ましを入れられませんでした:", error)
+        }
+    }
+
+    // 「止める」。鳴っている目覚ましを止め、同じ目覚ましの待っているスヌーズを消す
+    static func end(alarm: String, parent: String) async {
+        UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "wakeEnded." + parent)
+        let m = AlarmManager.shared
+        if let u = UUID(uuidString: alarm) { try? m.stop(id: u) }
+        var f = snoozes()
+        for (k, v) in f where k == alarm || v.hasPrefix(parent + "|") {
+            if k != alarm, let u = UUID(uuidString: k) { try? m.cancel(id: u) }
+            f[k] = nil
+        }
+        saveSnoozes(f)
+    }
+
     // soft … ページの上ではもう終わった「1回だけ」の目覚まし。鳴っている最中やスヌーズ中なら、止めずに残す
     static func replace(_ items: [JSObject], soft: Set<UUID>, words: WakeWords) async -> Int {
         let m = AlarmManager.shared
@@ -442,12 +576,28 @@ enum WakeAlarms {
         for o in items {
             if let s = o["id"] as? String, let id = UUID(uuidString: s) { want[id] = o }
         }
+        // スヌーズで入れた目覚ましは、もとの目覚ましがまだあれば（終わったばかりの「1回だけ」も）残す
+        var snz = snoozes()
+        let nowS = Int(Date().timeIntervalSince1970)
+        var keepSnooze: Set<UUID> = []
+        for (k, v) in snz {
+            let parts = v.split(separator: "|").map { String($0) }
+            let par = parts.first.flatMap { UUID(uuidString: $0) }
+            let until = parts.count > 1 ? (Int(parts[1]) ?? 0) : 0
+            let alive = par.map { want[$0] != nil || soft.contains($0) } ?? false
+            if let u = UUID(uuidString: k), alive, until > nowS, have.contains(u) {
+                keepSnooze.insert(u)
+            } else {
+                snz[k] = nil
+            }
+        }
+        saveSnoozes(snz)
         for id in have where want[id] == nil {
+            if keepSnooze.contains(id) { continue }
             if soft.contains(id) && busy.contains(id) { continue }
             try? m.cancel(id: id)
         }
         let week: [Locale.Weekday] = [.sunday, .monday, .tuesday, .wednesday, .thursday, .friday, .saturday]
-        let tint = Color(red: 0x7F / 255.0, green: 0x70 / 255.0, blue: 0xF2 / 255.0)
         var kept: [String: String] = [:]
         var n = 0
         for (id, o) in want {
@@ -457,7 +607,7 @@ enum WakeAlarms {
             let title = (o["title"] as? String) ?? ""
             let snooze = min(max(NoticePlugin.num(o["snooze"]) ?? 0, 0), 60)   // スヌーズの分（0 ならスヌーズなし）
             let sig = [String(h), String(mi), days.map { String($0) }.joined(separator: ","), title, String(snooze),
-                       words.stop, words.snooze, words.snoozing].joined(separator: "|")
+                       words.stop, words.snooze, words.snoozing, "hw1"].joined(separator: "|")
             if have.contains(id) && sigs[id.uuidString] == sig {
                 kept[id.uuidString] = sig
                 n += 1
@@ -472,24 +622,9 @@ enum WakeAlarms {
             if have.contains(id) { try? m.cancel(id: id) }
             let rec: Alarm.Schedule.Relative.Recurrence = days.isEmpty ? .never : .weekly(days.map { week[$0] })
             let rule = Alarm.Schedule.Relative(time: Alarm.Schedule.Relative.Time(hour: h, minute: mi), repeats: rec)
-            let stopButton = AlarmButton(text: text(words.stop), textColor: .white, systemImageName: "stop.circle")
-            let presentation: AlarmPresentation
-            var countdown: Alarm.CountdownDuration? = nil
-            if snooze > 0 {
-                let alert = AlarmPresentation.Alert(title: text(title), stopButton: stopButton,
-                                                    secondaryButton: AlarmButton(text: text(words.snooze), textColor: .white, systemImageName: "zzz"),
-                                                    secondaryButtonBehavior: .countdown)
-                presentation = AlarmPresentation(alert: alert,
-                                                 countdown: AlarmPresentation.Countdown(title: text(words.snoozing), pauseButton: nil),
-                                                 paused: nil)
-                countdown = Alarm.CountdownDuration(preAlert: nil, postAlert: TimeInterval(snooze * 60))
-            } else {
-                presentation = AlarmPresentation(alert: AlarmPresentation.Alert(title: text(title), stopButton: stopButton))
-            }
-            let attrs = AlarmAttributes<WakeMeta>(presentation: presentation, tintColor: tint)
-            let config = AlarmManager.AlarmConfiguration<WakeMeta>(countdownDuration: countdown, schedule: .relative(rule), attributes: attrs)
+            let cfg = config(title: title, snooze: snooze, words: words, me: id, parent: id.uuidString, schedule: .relative(rule))
             do {
-                _ = try await m.schedule(id: id, configuration: config)
+                _ = try await m.schedule(id: id, configuration: cfg)
                 kept[id.uuidString] = sig
                 n += 1
             } catch {
