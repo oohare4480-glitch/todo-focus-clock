@@ -265,6 +265,7 @@ public class NoticePlugin: CAPPlugin, CAPBridgedPlugin, NotificationHandlerProto
         CAPPluginMethod(name: "setNotices", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "askAlarm", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "setAlarms", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "snoozes", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "dropSnoozes", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "tap", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "lockScroll", returnType: CAPPluginReturnPromise),
@@ -393,12 +394,26 @@ public class NoticePlugin: CAPPlugin, CAPBridgedPlugin, NotificationHandlerProto
         call.resolve(["count": 0])
     }
 
-    // アプリを開いたら、待っているスヌーズを消す（起きたとみなす）。鳴っている最中のものは、ボタンで止める
-    @objc func dropSnoozes(_ call: CAPPluginCall) {
+    // 待っているスヌーズの一覧（アプリの目覚ましの欄に「スヌーズ中」と出して、そこから止められるようにする）
+    @objc func snoozes(_ call: CAPPluginCall) {
         #if canImport(AlarmKit)
         if #available(iOS 26.0, *) {
             Task { @MainActor in
-                call.resolve(["count": WakeAlarms.dropSnoozes()])
+                call.resolve(["items": WakeAlarms.waiting()])
+            }
+            return
+        }
+        #endif
+        call.resolve(["items": JSArray()])
+    }
+
+    // アプリの「スヌーズ中」の「止める」。ids のスヌーズを消す（ids が無ければ全部）。鳴っている最中のものは、目覚ましのボタンで止める
+    @objc func dropSnoozes(_ call: CAPPluginCall) {
+        #if canImport(AlarmKit)
+        if #available(iOS 26.0, *) {
+            let ids = call.getArray("ids").map { Set($0.compactMap { $0 as? String }) }
+            Task { @MainActor in
+                call.resolve(["count": WakeAlarms.dropSnoozes(ids)])
             }
             return
         }
@@ -565,13 +580,31 @@ enum WakeAlarms {
         }
     }
 
-    // 待っているスヌーズを消す（アプリを開いたとき）。消した数を返す
-    static func dropSnoozes() -> Int {
+    // 待っているスヌーズ（鳴っている最中のものはのぞく）。at は鳴る時刻（1970年からのミリ秒）
+    static func waiting() -> JSArray {
+        let all = (try? AlarmManager.shared.alarms) ?? []
+        var out = JSArray()
+        for (k, v) in snoozes() {
+            guard let u = UUID(uuidString: k), let a = all.first(where: { $0.id == u }), a.state != .alerting else { continue }
+            let parts = v.split(separator: "|").map { String($0) }
+            let until = parts.count > 1 ? (Int(parts[1]) ?? 0) : 0
+            var o = JSObject()
+            o["id"] = k
+            o["parent"] = parts.first ?? ""
+            o["at"] = (until - 900) * 1000
+            out.append(o)
+        }
+        return out
+    }
+
+    // 待っているスヌーズを消す（only が無ければ全部）。消した数を返す
+    static func dropSnoozes(_ only: Set<String>?) -> Int {
         let m = AlarmManager.shared
         let all = (try? m.alarms) ?? []
         var f = snoozes()
         var n = 0
         for (k, _) in f {
+            if let only = only, !only.contains(k) { continue }
             guard let u = UUID(uuidString: k), let a = all.first(where: { $0.id == u }) else {
                 f[k] = nil
                 continue
