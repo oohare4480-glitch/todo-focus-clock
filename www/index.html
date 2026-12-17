@@ -260,6 +260,21 @@
   .pick .folderRow.cur b{color:var(--hari);font-weight:700}
   .pick .pickCancel{display:block;width:100%;margin-top:10px;border:none;border-radius:13px;padding:13px 0;background:var(--shiro);color:var(--hari);font-family:inherit;font-size:15px;font-weight:700;cursor:pointer}
   @keyframes pickIn{from{transform:translateY(100%)}}
+  .pickBack.closing{animation:fadeOut .24s ease forwards;pointer-events:none}
+  .pickBack.closing .pick{animation:pickOut .26s cubic-bezier(.4,0,1,1) forwards}
+  @keyframes fadeOut{to{opacity:0}}
+  @keyframes pickOut{to{transform:translateY(100%)}}
+  /* 足したものを直す板（足すときと同じ欄を、ここへ持ってくる） */
+  .editPick{max-height:90vh;padding-top:6px}
+  .editBar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 8px}
+  .editBar b{font-size:15px}
+  .editBar button{border:none;background:none;color:var(--hari);font-family:inherit;font-size:15px;padding:8px 2px;cursor:pointer;touch-action:manipulation}
+  .editBar button.strong{font-weight:700}
+  #editSlot .form{margin:0}
+  #editSlot .add{display:none}
+  .editDel{display:block;width:100%;margin-top:12px;border:none;border-radius:13px;padding:13px 0;background:var(--shiro);color:#E5484D;font-family:inherit;font-size:15px;font-weight:700;cursor:pointer}
+  .alarm,.item,.todo .tt,.calTbl .it[data-tid]{cursor:pointer}
+  .wday.every{width:auto;padding:0 11px}
   .memoList{background:var(--shiro);border-radius:16px;box-shadow:0 1px 3px rgba(42,36,56,.05);overflow:hidden}
   .memoRow{display:block;width:100%;padding:11px 14px;border:none;border-bottom:1px solid var(--kasumi);background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
   .memoRow:last-child{border-bottom:none}
@@ -474,7 +489,7 @@
   .born{animation:born .42s cubic-bezier(.2,.8,.3,1.15)}
   @keyframes born{from{opacity:0;transform:translateY(-8px) scale(.97)}to{opacity:1;transform:none}}
   .gone{opacity:0;transform:translateX(28px);margin-top:0!important;margin-bottom:0!important;padding-top:0!important;padding-bottom:0!important;transition:height .28s ease,opacity .2s ease,transform .28s ease,margin .28s ease,padding .28s ease!important}
-  @media (prefers-reduced-motion:reduce){*{transition:none!important}.viewIn,.born,.navIn,.navBack,.sheetBack,.sheet,.pickBack,.pick{animation:none!important}.dialbox.holding{transform:none}.dialbox.grabbed{animation:none}}
+  @media (prefers-reduced-motion:reduce){*{transition:none!important}.viewIn,.born,.navIn,.navBack,.sheetBack,.sheet,.pickBack,.pick,.pickBack.closing,.pickBack.closing .pick{animation:none!important}.dialbox.holding{transform:none}.dialbox.grabbed{animation:none}}
 
   /* ダークモード（iPhone の「設定」→「画面表示と明るさ」→「ダーク」。夜だけ自動で切り替える設定もある）
      名前のついた色（--kami など）を暗い色に置きかえ、直接書いてある色だけ、ここで上書きする。
@@ -938,6 +953,13 @@
     <button class="pickCancel" id="folderPickCancel" data-i18n="sheetCancel">キャンセル</button>
   </div>
 </div>
+<div class="pickBack" id="editSheet" style="display:none" role="dialog" aria-modal="true">
+  <div class="pick editPick">
+    <div class="editBar"><button id="editCancel" data-i18n="sheetCancel">キャンセル</button><b id="editTtl"></b><button class="strong" id="editSave" data-i18n="sheetSave">保存</button></div>
+    <div id="editSlot"></div>
+    <button class="editDel" id="editDel" data-i18n="editDel">削除</button>
+  </div>
+</div>
 
 <script>
 (function(){
@@ -1138,6 +1160,7 @@
       memoBack: "メモ", memoDone: "完了",
       memoDel: "削除", memoDelAgain: "もう一度押すと削除",
       quickMemoAria: "メモを書く",
+      editAlarm: "目覚ましを編集", editPlan: "よていを編集", editTodo: "やることを編集", editDel: "削除",
       memoFolders: "フォルダ", folderAll: "すべてのメモ", folderNone: "メモ",
       folderNew: "新規フォルダ", folderRename: "名前を変更", folderRenameTtl: "フォルダ名を変更",
       folderNameSub: "このフォルダの名前を入力してください", folderNamePh: "名前",
@@ -1360,6 +1383,7 @@
       memoBack: "Notes", memoDone: "Done",
       memoDel: "Delete", memoDelAgain: "Tap again to delete",
       quickMemoAria: "Write a note",
+      editAlarm: "Edit Alarm", editPlan: "Edit Plan", editTodo: "Edit To-Do", editDel: "Delete",
       memoFolders: "Folders", folderAll: "All Notes", folderNone: "Notes",
       folderNew: "New Folder", folderRename: "Rename", folderRenameTtl: "Rename Folder",
       folderNameSub: "Enter a name for this folder.", folderNamePh: "Name",
@@ -1544,7 +1568,12 @@
       b.onclick = e=>{ e.stopPropagation(); items.splice(+b.dataset.del,1); selected=-1; commit(); };
     });
     $("list").querySelectorAll(".item").forEach(el=>{
-      el.onclick = ()=>{ selected = selected===+el.dataset.i ? -1 : +el.dataset.i; render(); };
+      el.onclick = e=>{
+        if(e.target.closest(".x, .swAct")) return;
+        const i = +el.dataset.i;
+        selected = i; render();
+        openEdit("plan", i);
+      };
     });
     const used = items.reduce((s,it)=>s+durOf(it),0);
     const free = Math.max(0, 1440-used);
@@ -1583,15 +1612,22 @@
     };
   });
 
-  $("addBtn").onclick = ()=>{
+  // 欄から、よてい1つを読む。skip 番目（直しているもの）とは、重なりを見ない
+  function readPlanForm(skip){
     const name = $("fName").value.trim().slice(0,8);
     const from = fromHM($("fFrom").value), to = fromHM($("fTo").value);
     $("warn").textContent = "";
-    if(!name){ $("warn").textContent = T.warnNameRequired; return; }
-    if(from === to){ $("warn").textContent = T.warnSameTime; return; }
+    if(!name){ $("warn").textContent = T.warnNameRequired; return null; }
+    if(from === to){ $("warn").textContent = T.warnSameTime; return null; }
     const nw = { name, from, to, color: pickedColor };
-    const clash = items.find(it => overlaps(it, nw));
-    if(clash){ $("warn").textContent = T.warnOverlap(clash.name); return; }
+    const clash = items.find((it, j) => j !== skip && overlaps(it, nw));
+    if(clash){ $("warn").textContent = T.warnOverlap(clash.name); return null; }
+    return nw;
+  }
+  const showSwatches = () => $("swatches").querySelectorAll(".sw").forEach(x => x.setAttribute("aria-pressed", x.dataset.c === pickedColor));
+  $("addBtn").onclick = ()=>{
+    const nw = readPlanForm(-1);
+    if(!nw) return;
     items.push(nw);
     $("fName").value = "";
     commit();
@@ -2038,36 +2074,49 @@
     };
   });
 
-  $("tAdd").onclick = ()=>{
+  // 欄から、やること1つを読む（id と done はのぞく）。足りないときは null
+  function readTodoForm(){
     const text = $("tName").value.trim().slice(0,24);
     $("tWarn").textContent = "";
-    if(!text){ $("tWarn").textContent = T.todoWarnTextRequired; return; }
-    const todo = { id: Date.now() + "_" + Math.random().toString(36).slice(2,6), text, done:false, kind: addKind };
+    if(!text){ $("tWarn").textContent = T.todoWarnTextRequired; return null; }
+    const todo = { text, kind: addKind };
     if(addKind === "date"){
-      if(!$("tDate").value){ $("tWarn").textContent = T.todoWarnDateRequired; return; }
+      if(!$("tDate").value){ $("tWarn").textContent = T.todoWarnDateRequired; return null; }
       todo.date = $("tDate").value;
     }else if(addKind === "range"){
       const from = $("tFrom").value, to = $("tTo").value;
-      if(!from || !to){ $("tWarn").textContent = T.todoWarnRangeRequired; return; }
-      if(from > to){ $("tWarn").textContent = T.todoWarnRangeOrder; return; }
+      if(!from || !to){ $("tWarn").textContent = T.todoWarnRangeRequired; return null; }
+      if(from > to){ $("tWarn").textContent = T.todoWarnRangeOrder; return null; }
       todo.dateFrom = from; todo.dateTo = to;
     }else if(addKind === "weekly"){
-      if(!selectedWdays.length){ $("tWarn").textContent = T.todoWarnWeekdayRequired; return; }
+      if(!selectedWdays.length){ $("tWarn").textContent = T.todoWarnWeekdayRequired; return null; }
       todo.weekdays = selectedWdays.slice().sort();
       if($("tUntil").value) todo.until = $("tUntil").value;
     }else if(addKind === "yearly"){
-      if(!$("tYearly").value){ $("tWarn").textContent = T.todoWarnYearlyRequired; return; }
+      if(!$("tYearly").value){ $("tWarn").textContent = T.todoWarnYearlyRequired; return null; }
       const d = parseYMD($("tYearly").value);
       todo.monthDay = pad(d.getMonth()+1) + "-" + pad(d.getDate());
       if($("tUntil").value) todo.until = $("tUntil").value;
     }
-    todos.push(todo);
-    $("tName").value = "";
-    $("tDate").value = ""; $("tFrom").value = ""; $("tTo").value = "";
-    $("tYearly").value = ""; $("tUntil").value = "";
-    selectedWdays = [];
-    $("wdaysPick").querySelectorAll(".wday").forEach(b=>b.setAttribute("aria-pressed","false"));
-    setAddKind("none");
+    return todo;
+  }
+  // 欄に、やること（または空の形）を入れる
+  function fillTodoForm(t){
+    t = t || {};
+    $("tName").value = t.text || "";
+    setAddKind(t.kind || "none");
+    $("tDate").value = t.date || ""; $("tFrom").value = t.dateFrom || ""; $("tTo").value = t.dateTo || "";
+    $("tYearly").value = t.monthDay ? new Date().getFullYear() + "-" + t.monthDay : "";
+    $("tUntil").value = t.until || "";
+    selectedWdays = (t.weekdays || []).slice();
+    $("wdaysPick").querySelectorAll(".wday").forEach(b => b.setAttribute("aria-pressed", String(selectedWdays.includes(+b.dataset.d))));
+    $("tWarn").textContent = "";
+  }
+  $("tAdd").onclick = ()=>{
+    const f = readTodoForm();
+    if(!f) return;
+    todos.push({ id: Date.now() + "_" + Math.random().toString(36).slice(2,6), done:false, ...f });
+    fillTodoForm(null);
     saveTodos();
   };
 
@@ -2102,7 +2151,7 @@
   function todoRow(t){
     const { late, soon } = todoLateSoon(t);
     const label = todoDateLabel(t);
-    return `<div class="todo ${t.done?'done':''}">
+    return `<div class="todo ${t.done?'done':''}" data-tid="${esc(String(t.id))}">
       <button class="chk" data-chk="${t.id}">${t.done?"✓":""}</button>
       <span class="tt">${esc(t.text)}</span>
       ${label ? `<span class="td ${soon?'soon':''}">${late?T.todoLatePrefix:""}${label}</span>` : ""}
@@ -2117,7 +2166,17 @@
       b.onclick = ()=>{ todos = todos.filter(x=>x.id !== b.dataset.tdel); saveTodos(); };
     });
     document.querySelectorAll("[data-pickdate]").forEach(tr=>{
-      tr.onclick = ()=> jumpToAdd(tr.dataset.pickdate);
+      tr.onclick = e=>{
+        const it = e.target.closest(".it[data-tid]");
+        if(it){ openEdit("todo", it.dataset.tid); return; }
+        jumpToAdd(tr.dataset.pickdate);
+      };
+    });
+    document.querySelectorAll(".todo[data-tid]").forEach(row=>{
+      row.onclick = e=>{
+        if(e.target.closest(".chk, .x, .swAct")) return;
+        openEdit("todo", row.dataset.tid);
+      };
     });
   }
 
@@ -2198,7 +2257,7 @@
             const its = r.list.length
               ? r.list.map(t=>{
                   const late = !t.done && r.ds < today;
-                  return `<span class="it ${t.done?'done':''} ${late?'late':''}">${esc(t.text)}</span>`;
+                  return `<span class="it ${t.done?'done':''} ${late?'late':''}" data-tid="${esc(String(t.id))}">${esc(t.text)}</span>`;
                 }).join("")
               : `<span class="none">${r.ds===today?T.calNoneToday:T.calNone}</span>`;
             return `<tr class="${cls}" data-pickdate="${r.ds}"><td class="cd">${d.getMonth()+1}/${r.dn}(${WDN[d.getDay()]})</td><td class="ce">${its}</td></tr>`;
@@ -2213,10 +2272,16 @@
     $("calScroll").innerHTML = html;
   }
 
+  // その日の行があれば、その行が月の名前の帯（上にはりつく）のすぐ下に来るまで動かす。なければ月の頭まで
   function scrollToMonth(ds){
-    const el = document.getElementById("m-" + ds.slice(0,7));
     const box = $("calScroll");
-    if(el && box) box.scrollTop = Math.max(0, el.offsetTop - box.offsetTop - 4);
+    if(!box) return;
+    const row = box.querySelector(`tr[data-pickdate="${ds}"]`);
+    const el = row || document.getElementById("m-" + ds.slice(0,7));
+    if(!el) return;
+    const ttl = row && row.closest(".mon") ? row.closest(".mon").querySelector(".monTtl") : null;
+    const y = el.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop - (ttl ? ttl.offsetHeight + 6 : 4);
+    box.scrollTop = Math.max(0, y);
   }
 
   // ── 日本の祝日（月表示で赤くする） ─────────────────────
@@ -3020,7 +3085,7 @@
     $("alarmSub").textContent = !Notice ? T.nativeOnly : nativeState.alarmKit ? T.alarmSubKit : T.alarmSubNotify;
     const list = alarms.slice().sort((a, b) => (a.h*60 + a.mi) - (b.h*60 + b.mi));
     $("aSnoozeRow").style.display = snoozeOn() ? "" : "none";
-    $("alarmList").innerHTML = list.length ? list.map(a => `<div class="alarm ${a.on ? "" : "off"} ${a.id === bornAlarm && !reduceMotion() ? "born" : ""}">
+    $("alarmList").innerHTML = list.length ? list.map(a => `<div class="alarm ${a.on ? "" : "off"} ${a.id === bornAlarm && !reduceMotion() ? "born" : ""}" data-aid="${esc(a.id)}">
         <span class="at">${pad(a.h)}:${pad(a.mi)}</span>
         <span class="an"><b>${esc(a.name || T.alarmDefaultName)}</b>${daysLabel(a.days)}${snoozeOf(a) && snoozeOn() ? " ・ " + T.snoozeLabelFmt(snoozeOf(a)) : ""}</span>
         <button class="switch" role="switch" aria-checked="${a.on}" data-aon="${esc(a.id)}" aria-label="${T.alarmToggleAria}"></button>
@@ -3042,6 +3107,10 @@
       else{ $("aNote").textContent = ""; $("aWarn").textContent = ""; }
       syncAlarms();
     });
+    $("alarmList").querySelectorAll(".alarm[data-aid]").forEach(row => row.onclick = e => {
+      if(e.target.closest(".switch, .x, .swAct")) return;
+      openEdit("alarm", row.dataset.aid);
+    });
     $("alarmList").querySelectorAll("[data-adel]").forEach(b => b.onclick = () => {
       alarms = alarms.filter(x => x.id !== b.dataset.adel);
       astore.save(alarms);
@@ -3050,6 +3119,138 @@
       collapseOut(b.closest(".alarm"), renderAlarms);
     });
   }
+  // ── 足したもの（目覚まし・よてい・やること）を押して直す ──────────────
+  // 下から出る板に、足すときと同じ欄をそのまま持ってきて、いまの中身を入れる。閉じたら欄を元の場所へ戻し、
+  // 足そうと書きかけていた中身も元に戻す
+  let editing = null;
+  const editForm = type => ({ alarm: $("aAdd"), plan: $("addBtn"), todo: $("tAdd") })[type].closest(".form");
+  function snapForm(type){
+    if(type === "alarm") return { time: $("aTime").value, name: $("aName").value, days: aDays.slice(), snooze: aSnooze };
+    if(type === "plan") return { name: $("fName").value, from: $("fFrom").value, to: $("fTo").value, color: pickedColor };
+    return { text: $("tName").value, kind: addKind, date: $("tDate").value, dateFrom: $("tFrom").value, dateTo: $("tTo").value,
+      yearly: $("tYearly").value, until: $("tUntil").value, weekdays: selectedWdays.slice() };
+  }
+  function restoreForm(type, v){
+    if(type === "alarm"){
+      $("aTime").value = v.time; $("aName").value = v.name; aDays = v.days; aSnooze = v.snooze;
+      showADays(); showSnooze(); $("aWarn").textContent = "";
+    }else if(type === "plan"){
+      $("fName").value = v.name; $("fFrom").value = v.from; $("fTo").value = v.to; pickedColor = v.color;
+      showSwatches(); $("warn").textContent = "";
+    }else{
+      fillTodoForm({ text: v.text, kind: v.kind, date: v.date, dateFrom: v.dateFrom, dateTo: v.dateTo, until: v.until, weekdays: v.weekdays });
+      $("tYearly").value = v.yearly;
+    }
+  }
+  function openEdit(type, id){
+    if(editing) closeEdit(true);
+    let title;
+    const before = snapForm(type);
+    if(type === "alarm"){
+      const a = alarms.find(x => x.id === id);
+      if(!a) return;
+      $("aTime").value = pad(a.h) + ":" + pad(a.mi); $("aName").value = a.name || "";
+      aDays = a.days.slice(); aSnooze = snoozeOf(a);
+      showADays(); showSnooze(); $("aWarn").textContent = ""; $("aNote").textContent = "";
+      title = T.editAlarm;
+    }else if(type === "plan"){
+      const it = items[+id];
+      if(!it) return;
+      $("fName").value = it.name; $("fFrom").value = toHM(it.from); $("fTo").value = toHM(it.to);
+      pickedColor = it.color; showSwatches(); $("warn").textContent = "";
+      title = T.editPlan;
+    }else{
+      const t = todos.find(x => String(x.id) === String(id));
+      if(!t) return;
+      fillTodoForm(t);
+      title = T.editTodo;
+    }
+    const form = editForm(type);
+    editing = { type, id, form, parent: form.parentNode, next: form.nextSibling, before };
+    $("editTtl").textContent = title;
+    $("editSlot").appendChild(form);
+    const box = $("editSheet");
+    box.classList.remove("closing");
+    box.style.display = "flex";
+    box.querySelector(".pick").scrollTop = 0;
+  }
+  // now: 動きなしで、すぐ閉じる
+  function closeEdit(now){
+    if(!editing) return;
+    const { type, form, parent, next, before } = editing;
+    editing = null;
+    if(document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    const box = $("editSheet");
+    const back = () => {
+      parent.insertBefore(form, next && next.parentNode === parent ? next : null);
+      restoreForm(type, before);
+    };
+    if(now || reduceMotion()){ box.style.display = "none"; back(); return; }
+    box.classList.add("closing");
+    setTimeout(() => {
+      if(editing) return;          // 閉じているあいだに、また開いた
+      box.style.display = "none";
+      box.classList.remove("closing");
+      back();
+    }, 260);
+  }
+  $("editCancel").onclick = () => closeEdit();
+  $("editSheet").addEventListener("click", e => { if(e.target === $("editSheet")) closeEdit(); });
+  $("editSave").onclick = async () => {
+    if(!editing) return;
+    const { type, id } = editing;
+    if(type === "alarm"){
+      const v = $("aTime").value;
+      const a = alarms.find(x => x.id === id);
+      if(!v || !a){ closeEdit(); return; }
+      const [h, mi] = v.split(":").map(Number);
+      Object.assign(a, { h, mi, days: aDays.slice().sort(), name: $("aName").value.trim().slice(0, 12), snooze: aSnooze, on: true, ended: null });
+      a.at = a.days.length ? null : nextRing(a);
+      astore.save(alarms);
+      closeEdit();
+      renderAlarms();
+      buzz();
+      await alarmAllowed(a);
+      syncAlarms();
+    }else if(type === "plan"){
+      const nw = readPlanForm(+id);
+      if(!nw) return;
+      items[+id] = nw;
+      closeEdit();
+      commit();
+      buzz();
+    }else{
+      const f = readTodoForm();
+      if(!f) return;
+      const t = todos.find(x => String(x.id) === String(id));
+      if(!t){ closeEdit(); return; }
+      ["date", "dateFrom", "dateTo", "weekdays", "until", "monthDay"].forEach(k => delete t[k]);
+      Object.assign(t, f);
+      closeEdit();
+      saveTodos();
+      buzz();
+    }
+  };
+  $("editDel").onclick = () => {
+    if(!editing) return;
+    const { type, id } = editing;
+    closeEdit();
+    if(type === "alarm"){
+      alarms = alarms.filter(x => x.id !== id);
+      astore.save(alarms);
+      $("aNote").textContent = "";
+      syncAlarms();
+      renderAlarms();
+    }else if(type === "plan"){
+      items.splice(+id, 1);
+      selected = -1;
+      commit();
+    }else{
+      todos = todos.filter(x => String(x.id) !== String(id));
+      saveTodos();
+    }
+    buzz();
+  };
   // スヌーズを選べるのは、iOS 26 からの目覚まし（AlarmKit）のときだけ（通知で代わりに知らせるときは無い）。
   // ブラウザで見たときは、見た目をたしかめられるように出しておく
   const snoozeOn = () => !Notice || nativeState.alarmKit;
@@ -3134,12 +3335,20 @@
     Notice.setNotices({ items: out.slice(0, 60) }).catch(e => console.warn("notice sync failed", e));
   }
 
-  $("aDays").innerHTML = WDN.map((w, i) => `<button type="button" class="wday" data-ad="${i}" aria-pressed="false">${w}</button>`).join("");
-  $("aDays").querySelectorAll(".wday").forEach(b => b.onclick = () => {
+  // 曜日の前に「毎日」（押すと7日ぜんぶ。もう一度押すと外す）
+  $("aDays").innerHTML = `<button type="button" class="wday every" id="aEvery" aria-pressed="false">${T.alarmEveryday}</button>`
+    + WDN.map((w, i) => `<button type="button" class="wday" data-ad="${i}" aria-pressed="false">${w}</button>`).join("");
+  function showADays(){
+    $("aDays").querySelectorAll("[data-ad]").forEach(b => b.setAttribute("aria-pressed", String(aDays.includes(+b.dataset.ad))));
+    $("aEvery").setAttribute("aria-pressed", String(aDays.length === 7));
+  }
+  $("aDays").querySelectorAll("[data-ad]").forEach(b => b.onclick = () => {
     const d = +b.dataset.ad, i = aDays.indexOf(d);
     if(i === -1) aDays.push(d); else aDays.splice(i, 1);
-    b.setAttribute("aria-pressed", String(i === -1));
+    showADays();
   });
+  $("aEvery").onclick = () => { aDays = aDays.length === 7 ? [] : [0, 1, 2, 3, 4, 5, 6]; showADays(); };
+  const showSnooze = () => $("aSnooze").querySelectorAll(".snz").forEach(x => x.setAttribute("aria-pressed", String(+x.dataset.snz === aSnooze)));
   // スヌーズの分をえらぶ
   $("aSnooze").innerHTML = `<span>${T.alarmSnooze}</span>` + SNOOZE_MIN.map(m =>
     `<button type="button" class="snz" data-snz="${m}" aria-pressed="${m === aSnooze}">${m ? T.snoozeMinFmt(m) : T.snoozeOff}</button>`).join("");
@@ -3159,7 +3368,7 @@
     astore.save(alarms);
     $("aName").value = "";
     aDays = [];
-    $("aDays").querySelectorAll(".wday").forEach(b => b.setAttribute("aria-pressed", "false"));
+    showADays();
     renderAlarms();
     await alarmAllowed(a);
     syncAlarms();
@@ -4208,9 +4417,16 @@
   renderMySets();
   checkAutoMySet();
   render();
+  // アプリを開いたまま（裏に回したまま）日付が変わったら、やることとカレンダーを今日に合わせて描き直す
+  let shownDay = todayStr();
   setInterval(()=>{
     if(!drag){ moveHand(); drawNow(); }
     checkAutoMySet();   // 日付がまたいだ瞬間(アプリを開いたままの深夜)も拾えるようにする
+    if(todayStr() !== shownDay){
+      shownDay = todayStr();
+      renderTodos();
+      if(todoView === "cal" && calMode === "list") scrollToMonth(calFocus || shownDay);
+    }
   }, 1000);
 
   // 最初の描画がすんだら、文字の形がそろうのを待ってから(長くても1秒)画面を見せる。
