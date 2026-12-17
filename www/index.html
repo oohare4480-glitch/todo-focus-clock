@@ -588,11 +588,6 @@
         <span data-i18n="noticePlan">よていが始まるとき</span>
         <button class="switch" id="nPlan" role="switch" aria-checked="false"></button>
       </div>
-      <div class="nrow">
-        <span data-i18n="noticeTodo">やることがある日</span>
-        <input type="time" id="nTodoTime" value="08:00">
-        <button class="switch" id="nTodo" role="switch" aria-checked="false"></button>
-      </div>
       <p class="warn" id="nWarn"></p>
     </section>
 
@@ -729,6 +724,18 @@
         <button class="add" id="tAdd" data-i18n="submitAdd">足す</button>
         <p class="warn" id="tWarn"></p>
       </div>
+      </div>
+
+      <!-- やることがある日の通知（本人の希望で、とけいの画面からここへ移した） -->
+      <div id="todoNoticeBox">
+        <h2 style="margin-top:26px" data-i18n="noticeTitle">通知</h2>
+        <p class="sub" data-i18n="noticeTodoSub">やることがある日は、決めた時刻に iPhone の通知で知らせます</p>
+        <div class="nrow">
+          <span data-i18n="noticeTodo">やることがある日</span>
+          <input type="time" id="nTodoTime" value="08:00">
+          <button class="switch" id="nTodo" role="switch" aria-checked="false"></button>
+        </div>
+        <p class="warn" id="nTodoWarn"></p>
       </div>
     </section>
   </div>
@@ -1067,6 +1074,7 @@
       noticeSub: "iPhone の通知で知らせます",
       noticePlan: "よていが始まるとき",
       noticeTodo: "やることがある日",
+      noticeTodoSub: "やることがある日は、決めた時刻に iPhone の通知で知らせます",
       noticeDenied: "通知が許可されていません。iPhone の 設定 > 通知 > To Do集中時計 から許可してください",
       noticePlanBody: (from,to) => `${from}〜${to} の時間です`,
       noticeTodoTitle: "きょうのやること",
@@ -1282,6 +1290,7 @@
       noticeSub: "Get iPhone notifications",
       noticePlan: "When a plan starts",
       noticeTodo: "On days with to-dos",
+      noticeTodoSub: "On days with to-dos, get an iPhone notification at the time you set",
       noticeDenied: "Notifications are off. Turn them on in Settings > Notifications > Focus Clock To-Do.",
       noticePlanBody: (from,to) => `Time for this: ${from}–${to}`,
       noticeTodoTitle: "Today's to-dos",
@@ -2013,6 +2022,7 @@
     $("calListBox").style.display = calMode === "list" ? "" : "none";
     $("monthView").style.display = calMode === "month" ? "" : "none";
     $("todoAddBox").style.display = todoView === "memo" ? "none" : "";
+    $("todoNoticeBox").style.display = todoView === "memo" ? "none" : "";
     const dated = todos.filter(t=>t.kind !== "none")
       .map(t=>({ t, key: nextOccurrence(t) || "9999-99-99" }))
       .sort((a,b)=> a.key.localeCompare(b.key) || (a.t.done - b.t.done))
@@ -2621,13 +2631,14 @@
     syncAlarms();
   };
   async function switchNotice(key){
-    $("nWarn").textContent = "";
+    const warn = $(key === "plan" ? "nWarn" : "nTodoWarn");
+    warn.textContent = "";
     let on = !nset[key];
     // 先にスイッチだけ動かす（許可を聞いているあいだも、押した手ごたえがあるように）
     $(key === "plan" ? "nPlan" : "nTodo").setAttribute("aria-checked", String(on));
     buzz();
     if(on && !(await askNotify())){
-      $("nWarn").textContent = Notice ? T.noticeDenied : T.nativeOnly;
+      warn.textContent = Notice ? T.noticeDenied : T.nativeOnly;
       on = false;
     }
     nset[key] = on;
