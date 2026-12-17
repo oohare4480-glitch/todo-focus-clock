@@ -129,7 +129,7 @@
   #deleteAccountBtn{color:#C2410C;border-color:#C2410C}
 
   .viewBar{display:flex;gap:6px;margin:14px 0 12px}
-  .vbtn{flex:1;font-family:"Kiwi Maru",serif;font-size:13px;padding:10px;border-radius:12px;border:1px solid var(--kasumi);background:var(--shiro);color:var(--usu);cursor:pointer}
+  .vbtn{flex:1;font-family:"Kiwi Maru",serif;font-size:13px;padding:10px 4px;white-space:nowrap;border-radius:12px;border:1px solid var(--kasumi);background:var(--shiro);color:var(--usu);cursor:pointer}
   .vbtn[aria-pressed="true"]{background:var(--hari);color:#fff;border-color:var(--hari)}
   .tool.kbtn[aria-pressed="true"]{background:var(--hari);color:#fff;border-color:var(--hari)}
   .kindRow{flex-wrap:wrap}
@@ -149,6 +149,28 @@
   .todoEmpty{font-size:11.5px;color:var(--usu);padding:4px 2px;margin:0}
   .todoAdd{font-size:12px;color:var(--hari);text-align:center;padding:10px;border:1.5px dashed var(--kasumi);border-radius:12px;cursor:pointer;margin-top:2px}
   .todoAdd:active{background:#F3F1FE}
+
+  .calTools{display:flex;gap:8px;margin-bottom:10px}
+  .calScroll{max-height:60vh;overflow-y:auto;background:var(--shiro);border-radius:16px;padding:4px 12px 12px;box-shadow:0 1px 3px rgba(42,36,56,.05);-webkit-overflow-scrolling:touch}
+  .mon{margin-top:14px}
+  .mon:first-child{margin-top:6px}
+  .monTtl{display:flex;align-items:center;gap:8px;font-family:"Kiwi Maru",serif;font-size:13px;margin:0 0 6px;position:sticky;top:0;background:var(--shiro);padding:8px 0 6px;z-index:1;border-bottom:2px solid var(--hari)}
+  .monTtl .tag{background:var(--hari);color:#fff;font-size:11px;padding:2px 9px;border-radius:99px;flex-shrink:0}
+  .monTtl.thisMon .tag{background:#E0A020}
+  .calTbl{width:100%;border-collapse:collapse;font-size:12.5px}
+  .calTbl tr td{padding:7px 4px;border-bottom:1px solid var(--kasumi);vertical-align:top}
+  .calTbl tr:last-child td{border-bottom:none}
+  .calTbl tr{cursor:pointer}
+  .calTbl td.cd{width:78px;flex-shrink:0;color:var(--usu);font-variant-numeric:tabular-nums;white-space:nowrap;padding-right:10px}
+  .calTbl tr.today td.cd{color:var(--hari);font-weight:700}
+  .calTbl tr.today{background:#F6F4FF}
+  .calTbl tr.focus{background:#FFF6E4}
+  .calTbl td.ce{color:var(--sumi)}
+  .calTbl td.ce .it{display:block;line-height:1.6}
+  .calTbl td.ce .it.done{color:var(--usu);text-decoration:line-through}
+  .calTbl td.ce .it.late{color:#C2410C}
+  .calTbl td.ce .none{color:var(--usu);font-size:11.5px}
+  .calMonEmpty{font-size:11.5px;color:var(--usu);padding:6px 2px 14px}
 
   /* 月のカレンダー（壁かけのカレンダーのように、1か月を1枚で見る。日曜・祝日は赤、土曜は青） */
   .mcal{background:var(--shiro);border-radius:16px;padding:12px 10px 10px;box-shadow:0 1px 3px rgba(42,36,56,.05);touch-action:pan-y;overflow:hidden}
@@ -382,9 +404,11 @@
     .center .left{background:rgba(127,112,242,.18)}
     input[type=text],input[type=time],input[type=date],input[type=search],#cardElement{background:#1C1A25}
     input[type=text].memoTitle{background:transparent}
-    .warn,.todo .td.soon,.fcStreak{color:#F0875A}
+    .warn,.todo .td.soon,.calTbl td.ce .it.late,.fcStreak{color:#F0875A}
     #deleteAccountBtn{color:#F0875A;border-color:#F0875A}
     .tool:active,.todoAdd:active,.worm[aria-pressed="true"],.mcBtn:active,.memoRow:active{background:#2E2A40}
+    .calTbl tr.today{background:#2A2640}
+    .calTbl tr.focus{background:#33291A}
     .mcWd.sun{background:#B8293B;border-right-color:#B8293B}
     .mcWd.sat{background:#2A4F96;border-right-color:#2A4F96}
     .mcDay.sun .mcD,.mcDay.hol .mcD,.mcHol,.calDayTtl .hol{color:#FF7A88}
@@ -579,6 +603,7 @@
       <div class="viewBar">
         <button class="vbtn" id="vList" aria-pressed="true" data-i18n="viewList">リスト</button>
         <button class="vbtn" id="vCal" aria-pressed="false" data-i18n="viewCal">カレンダー</button>
+        <button class="vbtn" id="vMonth" aria-pressed="false" data-i18n="viewMonth">月表示</button>
         <button class="vbtn" id="vMemo" aria-pressed="false" data-i18n="viewMemo">メモ</button>
       </div>
 
@@ -589,6 +614,13 @@
       </div>
 
       <div id="calView" style="display:none">
+        <div class="calTools">
+          <button class="tool" id="calToday" style="flex:1" data-i18n="calToday">きょうへ</button>
+        </div>
+        <div class="calScroll" id="calScroll"></div>
+      </div>
+
+      <div id="monthView" style="display:none">
         <div class="mcal" id="mcal"></div>
         <div class="calDay" id="calDay"></div>
       </div>
@@ -800,7 +832,7 @@
       mysetSave: "いまの予定を保存",
       todoTitle: "やること",
       todoSub: "日付・期間・毎週・毎年から えらべます",
-      viewList: "リスト", viewCal: "カレンダー", viewMemo: "メモ",
+      viewList: "リスト", viewCal: "カレンダー", viewMonth: "月表示", viewMemo: "メモ",
       somedayTitle: "いつか（日付なし）",
       calToday: "きょうへ",
       placeholderTodoName: "やること(例: 友人と釣りに行く)",
@@ -943,6 +975,10 @@
       untilSuffixFmt: date => `（${date}まで）`,
       weeklyFmt: (wd,until) => `毎週${wd}${until}`,
       yearlyFmt: (mm,dd,until) => `毎年 ${mm}/${dd}${until}`,
+      calNoneToday: "きょう ・ 予定なし",
+      calNone: "予定なし",
+      calMonthLabelFmt: (y,m) => `${y}年 ${m}月`,
+      calMonEmpty: "予定はありません",
       oldMonths: ["睦月","如月","弥生","卯月","皐月","水無月","文月","葉月","長月","神無月","霜月","師走"],
       calYearFmt: y => `${y}年`,
       calPrev: "前の月", calNext: "次の月",
@@ -1007,7 +1043,7 @@
       mysetSave: "Save current schedule",
       todoTitle: "To-Do",
       todoSub: "Choose from date, range, weekly, or yearly",
-      viewList: "List", viewCal: "Calendar", viewMemo: "Notes",
+      viewList: "List", viewCal: "Calendar", viewMonth: "Month", viewMemo: "Notes",
       somedayTitle: "Someday (no date)",
       calToday: "Today",
       placeholderTodoName: "To-do (e.g. Go fishing with a friend)",
@@ -1150,6 +1186,10 @@
       untilSuffixFmt: date => ` (until ${date})`,
       weeklyFmt: (wd,until) => `Every ${wd}${until}`,
       yearlyFmt: (mm,dd,until) => `Every year ${mm}/${dd}${until}`,
+      calNoneToday: "Today · Nothing scheduled",
+      calNone: "Nothing scheduled",
+      calMonthLabelFmt: (y,m) => `${y}/${m}`,
+      calMonEmpty: "Nothing scheduled",
       oldMonths: null,
       calYearFmt: y => `${y}`,
       calPrev: "Previous month", calNext: "Next month",
@@ -1598,6 +1638,7 @@
   };
   let todos = tstore.load() || [];
   let todoView = "list";
+  let calFocus = null;
 
   const WDN = T.wdn;
   const ymd = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
@@ -1755,8 +1796,16 @@
   };
 
   $("vList").onclick = ()=>{ todoView = "list"; renderTodos(); };
-  $("vCal").onclick  = ()=>{ todoView = "cal"; renderTodos(); };
+  $("vCal").onclick  = ()=>{ todoView = "cal"; renderTodos(); scrollToMonth(calFocus || todayStr()); };
+  $("vMonth").onclick = ()=>{ todoView = "month"; renderTodos(); };
   $("vMemo").onclick = ()=>{ todoView = "memo"; renderTodos(); };
+  $("calToday").onclick = ()=>{ calFocus = todayStr(); renderTodos(); scrollToMonth(calFocus); };
+
+  function jumpToAdd(dateVal){
+    if(dateVal !== undefined){ setAddKind("date"); $("tDate").value = dateVal; }
+    $("tName").focus();
+    $("tName").scrollIntoView({ behavior:"smooth", block:"center" });
+  }
 
   function todoRow(t){
     const { late, soon } = todoLateSoon(t);
@@ -1775,14 +1824,19 @@
     document.querySelectorAll("[data-tdel]").forEach(b=>{
       b.onclick = ()=>{ todos = todos.filter(x=>x.id !== b.dataset.tdel); saveTodos(); };
     });
+    document.querySelectorAll("[data-pickdate]").forEach(tr=>{
+      tr.onclick = ()=> jumpToAdd(tr.dataset.pickdate);
+    });
   }
 
   function renderTodos(){
     $("vList").setAttribute("aria-pressed", todoView === "list");
     $("vCal").setAttribute("aria-pressed",  todoView === "cal");
+    $("vMonth").setAttribute("aria-pressed", todoView === "month");
     $("vMemo").setAttribute("aria-pressed", todoView === "memo");
     $("listView").style.display = todoView === "list" ? "" : "none";
     $("calView").style.display  = todoView === "cal"  ? "" : "none";
+    $("monthView").style.display = todoView === "month" ? "" : "none";
     $("memoView").style.display = todoView === "memo" ? "" : "none";
     $("todoAddBox").style.display = todoView === "memo" ? "none" : "";
     const dated = todos.filter(t=>t.kind !== "none")
@@ -1793,11 +1847,83 @@
     $("todoDated").innerHTML = dated.length ? dated.map(todoRow).join("") : `<p class="todoEmpty">${T.todoDatedEmpty}</p>`;
     $("todoSomeday").innerHTML = someday.length ? someday.map(todoRow).join("") : `<p class="todoEmpty">${T.todoSomedayEmpty}</p>`;
     if(todoView === "cal") drawCalendar();
+    if(todoView === "month") drawMonth();
     if(todoView === "memo") renderMemos();
     bindTodoRows();
   }
 
-  // ── 日本の祝日（カレンダーで赤くする） ─────────────────────
+  function calRange(){
+    const t = new Date();
+    let lo = new Date(t.getFullYear(), t.getMonth()-2, 1);
+    let hi = new Date(t.getFullYear(), t.getMonth()+12, 1);
+    const marks = [];
+    for(const x of todos){
+      if(x.kind === "date") marks.push(x.date);
+      else if(x.kind === "range"){ marks.push(x.dateFrom); marks.push(x.dateTo); }
+      else if(x.kind === "weekly" && x.until) marks.push(x.until);
+      else if(x.kind === "yearly" && x.until) marks.push(x.until);
+    }
+    if(calFocus) marks.push(calFocus);
+    for(const s of marks){
+      const d = parseYMD(s), m = new Date(d.getFullYear(), d.getMonth(), 1);
+      if(m < lo) lo = m;
+      if(m > hi) hi = m;
+    }
+    return [lo, hi];
+  }
+
+  function drawCalendar(){
+    const [lo, hi] = calRange();
+    const today = todayStr();
+    const todayYM = today.slice(0,7);
+    let html = "";
+    const cur = new Date(lo);
+    while(cur <= hi){
+      const y = cur.getFullYear(), m = cur.getMonth();
+      const ym = `${y}-${pad(m+1)}`;
+      const last = new Date(y, m+1, 0).getDate();
+      const rows = [];
+      for(let dn=1; dn<=last; dn++){
+        const ds = `${y}-${pad(m+1)}-${pad(dn)}`;
+        const list = todos.filter(t=>t.kind!=="none" && occursOn(t, ds));
+        if(list.length) rows.push({ ds, dn, list });
+      }
+      const isThisMon = ym === todayYM;
+      if(isThisMon && !rows.some(r=>r.ds===today)){
+        const dn = Number(today.slice(8,10));
+        const idx = rows.findIndex(r => r.dn > dn);
+        const row = { ds: today, dn, list: [] };
+        if(idx === -1) rows.push(row); else rows.splice(idx, 0, row);
+      }
+      const body = rows.length
+        ? rows.map(r=>{
+            const d = parseYMD(r.ds);
+            const cls = ["", r.ds===today?"today":"", r.ds===calFocus?"focus":""].join(" ").trim();
+            const its = r.list.length
+              ? r.list.map(t=>{
+                  const late = !t.done && r.ds < today;
+                  return `<span class="it ${t.done?'done':''} ${late?'late':''}">${esc(t.text)}</span>`;
+                }).join("")
+              : `<span class="none">${r.ds===today?T.calNoneToday:T.calNone}</span>`;
+            return `<tr class="${cls}" data-pickdate="${r.ds}"><td class="cd">${d.getMonth()+1}/${r.dn}(${WDN[d.getDay()]})</td><td class="ce">${its}</td></tr>`;
+          }).join("")
+        : "";
+      html += `<div class="mon" id="m-${ym}">
+        <div class="monTtl ${isThisMon?'thisMon':''}"><span class="tag">${T.calMonthLabelFmt(y, m+1)}</span></div>
+        ${rows.length ? `<table class="calTbl"><tbody>${body}</tbody></table>` : `<p class="calMonEmpty">${T.calMonEmpty}</p>`}
+      </div>`;
+      cur.setMonth(cur.getMonth()+1);
+    }
+    $("calScroll").innerHTML = html;
+  }
+
+  function scrollToMonth(ds){
+    const el = document.getElementById("m-" + ds.slice(0,7));
+    const box = $("calScroll");
+    if(el && box) box.scrollTop = Math.max(0, el.offsetTop - box.offsetTop - 4);
+  }
+
+  // ── 日本の祝日（月表示で赤くする） ─────────────────────
   // 祝日の法律の決まり（2020年より後）から、年ごとに計算する。春分の日・秋分の日は、
   // 天文の計算から作られた式（1980〜2099年で合う）。日曜と重なったら次の平日が「振替休日」、
   // 祝日にはさまれた平日は「国民の休日」
@@ -1839,7 +1965,7 @@
     return !n ? "" : LANG === "ja" ? n : (HOLIDAY_EN[n] || "Holiday");
   }
 
-  // ── 月のカレンダー（壁かけのカレンダーのように、1か月を1枚で見る） ──────────
+  // ── 月表示（壁かけのカレンダーのように、1か月を1枚で見る。上の「カレンダー」とは別に足したもの） ──────────
   // 日を押すと、その日のやることが下に出て、そこから足せる。左右にすべらせると前後の月へ動く
   const MONTH_EN = ["JANUARY","FEBRUARY","MARCH","APRIL","MAY","JUNE","JULY","AUGUST","SEPTEMBER","OCTOBER","NOVEMBER","DECEMBER"];
   let calMonth = null;   // 見ている月（例 "2026-12"）
@@ -1856,7 +1982,7 @@
     renderTodos();
   }
 
-  function drawCalendar(){
+  function drawMonth(){
     const today = todayStr();
     if(!calSel) calSel = today;
     if(!calMonth) calMonth = calSel.slice(0,7);
