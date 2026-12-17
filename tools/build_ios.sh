@@ -143,7 +143,14 @@ s += """
 // 読み込み中の背景の色は、iPhone がダークモードかどうかで変える（ページの --kami と同じ色）。
 // capacitor.config.json の backgroundColor には明るい色1つしか書けないので、ここで上書きする。
 // （読み込んだあと、引っぱったときに見える所の色は、WebKit がページの背景から決めてくれる）
+//
+// 起動のロゴ: 起動画面と同じ絵（まん中にロゴ。appstore/splash-2732*.png）を、ページの準備ができるまで
+// 上にかぶせておく。ページ（index.html の reveal）から「準備できた」（appReady）と知らせが来たら、
+// ロゴを少し大きくしながら消す。読み込みの途中のガタつきを見せず、なめらかに立ち上がるようにするため。
+// 知らせが来なくても、4秒たったら消す
 class BounceViewController: CAPBridgeViewController {
+    private var cover: UIImageView?
+
     override func capacitorDidLoad() {
         super.capacitorDidLoad()
         webView?.scrollView.bounces = true
@@ -155,11 +162,49 @@ class BounceViewController: CAPBridgeViewController {
         }
         webView?.backgroundColor = paper
         webView?.scrollView.backgroundColor = paper
+
+        let c = UIImageView(image: UIImage(named: "Splash"))
+        c.contentMode = .scaleAspectFill      // 起動画面（LaunchScreen.storyboard）と同じ出し方
+        c.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(c)
+        NSLayoutConstraint.activate([
+            c.topAnchor.constraint(equalTo: view.topAnchor),
+            c.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            c.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            c.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+        ])
+        cover = c
+        webView?.configuration.userContentController.add(ReadyHandler { [weak self] in self?.hideCover() }, name: "appReady")
+        perform(#selector(hideCoverLate), with: nil, afterDelay: 4)
+    }
+
+    @objc private func hideCoverLate() { hideCover() }
+
+    private func hideCover() {
+        guard let c = cover else { return }
+        cover = nil
+        // 「視差効果を減らす」の設定なら、大きくせずに消すだけ
+        let calm = UIAccessibility.isReduceMotionEnabled
+        UIView.animate(withDuration: calm ? 0.25 : 0.42, delay: 0, options: [.curveEaseInOut]) {
+            c.alpha = 0
+            if !calm { c.transform = CGAffineTransform(scaleX: 1.6, y: 1.6) }
+        } completion: { _ in
+            c.removeFromSuperview()
+        }
+    }
+}
+
+// ページからの知らせを受ける係（WKUserContentController は受け手をつかんだまま離さないので、画面とは別にする）
+class ReadyHandler: NSObject, WKScriptMessageHandler {
+    let onReady: () -> Void
+    init(_ onReady: @escaping () -> Void) { self.onReady = onReady }
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        onReady()
     }
 }
 """
 open(path, "w", encoding="utf-8").write(s)
-print("弾むスクロールを入れました（SceneDelegate.swift）")
+print("弾むスクロールと起動のロゴを入れました（SceneDelegate.swift）")
 SWIFTPATCH
 cp "$APPDIR/SceneDelegate.swift" "$LOGS/SceneDelegate.swift"
 # アプリの ID が App Store Connect のものと同じか

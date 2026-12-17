@@ -36,6 +36,13 @@
   .wrap{transition:opacity .18s ease-out}
   html.booting .wrap{visibility:hidden;opacity:0;animation:bootShow 0s linear 1.5s forwards}
   @keyframes bootShow{to{visibility:visible;opacity:1}}
+  /* iPhone のアプリでは、そのあいだ起動画面のロゴが上にかぶさっていて、準備ができたらロゴが大きくなりながら消える
+     （build_ios.sh の BounceViewController）。中身はロゴの下ですぐに出しておき、ロゴが消えるのに合わせて
+     少しだけ寄ってくるように見せる（下のスクリプトの reveal） */
+  html.native-splash .wrap{transition:none}
+  html.entering .wrap{animation:enter .6s cubic-bezier(.2,.8,.2,1);transform-origin:50% 50vh}
+  @keyframes enter{from{transform:scale(.95)}to{transform:none}}
+  @media (prefers-reduced-motion:reduce){html.entering .wrap{animation:none}}
 
   :root{
     --kami:#F1EFF7;      /* 紙 */
@@ -2682,8 +2689,22 @@
 
   // 最初の描画がすんだら、文字の形がそろうのを待ってから(長くても1秒)画面を見せる。
   // 文字の形はアプリの中にあるので、ふつうは一瞬でそろう。
+  // iPhone のアプリでは、画面を描き終えたところで「準備できた」(appReady)と知らせ、起動のロゴを消してもらう
+  // (ブラウザで開いたときは、知らせる先がないので何もしない)
   (function reveal(){
-    const show = ()=> document.documentElement.classList.remove("booting");
+    const native = window.webkit && webkit.messageHandlers && webkit.messageHandlers.appReady;
+    const root = document.documentElement;
+    if(native) root.classList.add("native-splash");
+    const show = ()=>{
+      root.classList.remove("booting");
+      if(!native) return;
+      // 2回待つと、描き終わったあとになる
+      requestAnimationFrame(()=> requestAnimationFrame(()=>{
+        root.classList.add("entering");
+        setTimeout(()=> root.classList.remove("entering"), 800);
+        try{ native.postMessage("ready"); }catch(e){}
+      }));
+    };
     const fonts = document.fonts;
     if(!fonts || !fonts.load){ show(); return; }
     const faces = ['400 16px "Zen Kaku Gothic New"', '500 16px "Zen Kaku Gothic New"', '700 16px "Zen Kaku Gothic New"',
