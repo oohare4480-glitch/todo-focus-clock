@@ -224,7 +224,17 @@ public class NoticePlugin: CAPPlugin, CAPBridgedPlugin, NotificationHandlerProto
         CAPPluginMethod(name: "setNotices", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "askAlarm", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "setAlarms", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "tap", returnType: CAPPluginReturnPromise),
     ]
+
+    // スイッチを切りかえたときなどに、指に小さな手ごたえ（ブルッ）を返す
+    @objc func tap(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            let g = UIImpactFeedbackGenerator(style: call.getString("kind") == "grab" ? .medium : .light)
+            g.impactOccurred()
+            call.resolve()
+        }
+    }
 
     override public func load() {
         // アプリを開いているあいだに届いた通知も、画面の上に出す
@@ -315,9 +325,12 @@ public class NoticePlugin: CAPPlugin, CAPBridgedPlugin, NotificationHandlerProto
         #if canImport(AlarmKit)
         if #available(iOS 26.0, *) {
             let items = (call.getArray("items") ?? []).compactMap { $0 as? JSObject }
-            let stop = call.getString("stop") ?? "Stop"
+            let soft = Set((call.getArray("soft") ?? []).compactMap { ($0 as? String).flatMap { UUID(uuidString: $0) } })
+            let words = WakeWords(stop: call.getString("stop") ?? "Stop",
+                                  snooze: call.getString("snooze") ?? "Snooze",
+                                  snoozing: call.getString("snoozing") ?? "Snoozing")
             Task { @MainActor in
-                let n = await WakeAlarms.replace(items, stop: stop)
+                let n = await WakeAlarms.replace(items, soft: soft, words: words)
                 call.resolve(["count": n])
             }
             return
@@ -328,11 +341,21 @@ public class NoticePlugin: CAPPlugin, CAPBridgedPlugin, NotificationHandlerProto
 }
 
 #if canImport(AlarmKit)
+// 目覚ましの付け足しの情報（中身はない）。ロック画面に出す部品（WakeWidget）にも、同じ名前で同じものがある
 @available(iOS 26.0, *)
 struct WakeMeta: AlarmMetadata {}
 
+// 目覚ましのボタンなどの文字（ページが日本語か英語かで渡してくる）
+struct WakeWords {
+    let stop: String
+    let snooze: String
+    let snoozing: String
+}
+
 // 目覚まし（AlarmKit）。入れた目覚ましの中身を覚えておき（wakeAlarmSigs）、変わったものだけ入れ直す
 // （鳴っている目覚ましを、アプリを開いただけで止めてしまわないように）
+// スヌーズ: 鳴っているときに「スヌーズ」を押すと、決めた分だけ待ってからもう一度鳴る（iPhone が数えてくれる。
+// 待っているあいだは、ロック画面とダイナミックアイランドに残り時間が出る。出す部品は WakeWidget）
 @available(iOS 26.0, *)
 @MainActor
 enum WakeAlarms {
@@ -350,16 +373,28 @@ enum WakeAlarms {
         return s == .authorized
     }
 
-    static func replace(_ items: [JSObject], stop: String) async -> Int {
+    static func text(_ s: String) -> LocalizedStringResource {
+        return LocalizedStringResource(String.LocalizationValue(s))
+    }
+
+    // soft … ページの上ではもう終わった「1回だけ」の目覚まし。鳴っている最中やスヌーズ中なら、止めずに残す
+    static func replace(_ items: [JSObject], soft: Set<UUID>, words: WakeWords) async -> Int {
         let m = AlarmManager.shared
-        let have = Set(((try? m.alarms) ?? []).map { $0.id })
+        let all = (try? m.alarms) ?? []
+        let have = Set(all.map { $0.id })
+        // 鳴っている・スヌーズで待っている目覚まし
+        let busy = Set(all.filter { $0.state == .alerting || $0.state == .countdown || $0.state == .paused }.map { $0.id })
         let sigs = (UserDefaults.standard.dictionary(forKey: "wakeAlarmSigs") as? [String: String]) ?? [:]
         var want: [UUID: JSObject] = [:]
         for o in items {
             if let s = o["id"] as? String, let id = UUID(uuidString: s) { want[id] = o }
         }
-        for id in have where want[id] == nil { try? m.cancel(id: id) }
+        for id in have where want[id] == nil {
+            if soft.contains(id) && busy.contains(id) { continue }
+            try? m.cancel(id: id)
+        }
         let week: [Locale.Weekday] = [.sunday, .monday, .tuesday, .wednesday, .thursday, .friday, .saturday]
+        let tint = Color(red: 0x7F / 255.0, green: 0x70 / 255.0, blue: 0xF2 / 255.0)
         var kept: [String: String] = [:]
         var n = 0
         for (id, o) in want {
@@ -367,21 +402,39 @@ enum WakeAlarms {
             let mi = NoticePlugin.num(o["mi"]) ?? 0
             let days = ((o["days"] as? JSArray) ?? []).compactMap { NoticePlugin.num($0) }.filter { (0..<7).contains($0) }
             let title = (o["title"] as? String) ?? ""
-            let sig = [String(h), String(mi), days.map { String($0) }.joined(separator: ","), title, stop].joined(separator: "|")
+            let snooze = min(max(NoticePlugin.num(o["snooze"]) ?? 0, 0), 60)   // スヌーズの分（0 ならスヌーズなし）
+            let sig = [String(h), String(mi), days.map { String($0) }.joined(separator: ","), title, String(snooze),
+                       words.stop, words.snooze, words.snoozing].joined(separator: "|")
             if have.contains(id) && sigs[id.uuidString] == sig {
                 kept[id.uuidString] = sig
+                n += 1
+                continue
+            }
+            // 鳴っている最中やスヌーズ中は入れ直さない（止まってしまうので）。次に開いたときに入れ直す
+            if busy.contains(id) {
+                if let old = sigs[id.uuidString] { kept[id.uuidString] = old }
                 n += 1
                 continue
             }
             if have.contains(id) { try? m.cancel(id: id) }
             let rec: Alarm.Schedule.Relative.Recurrence = days.isEmpty ? .never : .weekly(days.map { week[$0] })
             let rule = Alarm.Schedule.Relative(time: Alarm.Schedule.Relative.Time(hour: h, minute: mi), repeats: rec)
-            let alert = AlarmPresentation.Alert(title: LocalizedStringResource(String.LocalizationValue(title)),
-                                                stopButton: AlarmButton(text: LocalizedStringResource(String.LocalizationValue(stop)),
-                                                                        textColor: .white, systemImageName: "stop.circle"))
-            let attrs = AlarmAttributes<WakeMeta>(presentation: AlarmPresentation(alert: alert),
-                                                  tintColor: Color(red: 0x7F / 255.0, green: 0x70 / 255.0, blue: 0xF2 / 255.0))
-            let config = AlarmManager.AlarmConfiguration<WakeMeta>.alarm(schedule: .relative(rule), attributes: attrs)
+            let stopButton = AlarmButton(text: text(words.stop), textColor: .white, systemImageName: "stop.circle")
+            let presentation: AlarmPresentation
+            var countdown: Alarm.CountdownDuration? = nil
+            if snooze > 0 {
+                let alert = AlarmPresentation.Alert(title: text(title), stopButton: stopButton,
+                                                    secondaryButton: AlarmButton(text: text(words.snooze), textColor: .white, systemImageName: "zzz"),
+                                                    secondaryButtonBehavior: .countdown)
+                presentation = AlarmPresentation(alert: alert,
+                                                 countdown: AlarmPresentation.Countdown(title: text(words.snoozing), pauseButton: nil),
+                                                 paused: nil)
+                countdown = Alarm.CountdownDuration(preAlert: nil, postAlert: TimeInterval(snooze * 60))
+            } else {
+                presentation = AlarmPresentation(alert: AlarmPresentation.Alert(title: text(title), stopButton: stopButton))
+            }
+            let attrs = AlarmAttributes<WakeMeta>(presentation: presentation, tintColor: tint)
+            let config = AlarmManager.AlarmConfiguration<WakeMeta>(countdownDuration: countdown, schedule: .relative(rule), attributes: attrs)
             do {
                 _ = try await m.schedule(id: id, configuration: config)
                 kept[id.uuidString] = sig
@@ -400,6 +453,179 @@ open(path, "w", encoding="utf-8").write(s)
 print("弾むスクロール・起動のロゴ・通知と目覚ましの部品を入れました（SceneDelegate.swift）")
 SWIFTPATCH
 cp "$APPDIR/SceneDelegate.swift" "$LOGS/SceneDelegate.swift"
+
+# 目覚ましのスヌーズで待っているあいだ、ロック画面とダイナミックアイランドに残り時間を出す部品（WakeWidget）。
+# iPhone の決まりで、スヌーズ（待ってからもう一度鳴る）を使う目覚ましには、この部品が要る
+# （無いと、目覚ましが途中で消えて鳴らないことがある、と Apple の説明にある）。
+# Capacitor が作るプロジェクトには無いので、ここで「アプリの中に入れる部品」（app extension）として足す。
+# 足すのは Ruby の xcodeproj（CocoaPods と同じ道具。GitHub の Mac に入っている）
+WIDGET_ID="$BUNDLE_ID.WakeWidget"
+WDIR="$ROOT/ios/App/WakeWidget"
+mkdir -p "$WDIR"
+cat > "$WDIR/WakeWidget.swift" <<'SWIFT'
+// 目覚ましのスヌーズで待っているあいだ、ロック画面とダイナミックアイランドに出すもの（build_ios.sh が足したもの）。
+// 中身は iPhone（AlarmKit）が決める。ここは見た目だけ
+import WidgetKit
+import SwiftUI
+import ActivityKit
+import AlarmKit
+
+// アプリの中の WakeMeta と同じ名前・同じ形にする（ちがうと、iPhone がこの部品を使ってくれない）
+struct WakeMeta: AlarmMetadata {}
+
+@main
+struct WakeWidgets: WidgetBundle {
+    var body: some Widget {
+        WakeActivity()
+    }
+}
+
+struct WakeActivity: Widget {
+    var body: some WidgetConfiguration {
+        ActivityConfiguration(for: AlarmAttributes<WakeMeta>.self) { context in
+            HStack(spacing: 14) {
+                Image(systemName: "zzz")
+                    .font(.title2)
+                    .foregroundStyle(context.attributes.tintColor)
+                VStack(alignment: .leading, spacing: 2) {
+                    WakeLabel(attributes: context.attributes)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    WakeLeft(state: context.state)
+                        .font(.system(size: 36, weight: .semibold, design: .rounded))
+                        .monospacedDigit()
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 18)
+            .padding(.vertical, 14)
+        } dynamicIsland: { context in
+            DynamicIsland {
+                DynamicIslandExpandedRegion(.leading) {
+                    Image(systemName: "zzz")
+                        .font(.title2)
+                        .foregroundStyle(context.attributes.tintColor)
+                }
+                DynamicIslandExpandedRegion(.trailing) {
+                    WakeLeft(state: context.state)
+                        .font(.title2.weight(.semibold))
+                        .monospacedDigit()
+                }
+                DynamicIslandExpandedRegion(.bottom) {
+                    WakeLabel(attributes: context.attributes)
+                        .font(.subheadline)
+                }
+            } compactLeading: {
+                Image(systemName: "zzz")
+                    .foregroundStyle(context.attributes.tintColor)
+            } compactTrailing: {
+                WakeLeft(state: context.state)
+                    .monospacedDigit()
+                    .frame(maxWidth: 52)
+            } minimal: {
+                Image(systemName: "zzz")
+                    .foregroundStyle(context.attributes.tintColor)
+            }
+            .keylineTint(context.attributes.tintColor)
+        }
+    }
+}
+
+// 「スヌーズ中」と、目覚ましの名前
+struct WakeLabel: View {
+    let attributes: AlarmAttributes<WakeMeta>
+    var body: some View {
+        HStack(spacing: 6) {
+            if let c = attributes.presentation.countdown {
+                Text(c.title)
+            }
+            Text(attributes.presentation.alert.title)
+                .lineLimit(1)
+        }
+    }
+}
+
+// もう一度鳴るまでの残り時間（iPhone が1秒ごとに数え直してくれる）
+struct WakeLeft: View {
+    let state: AlarmPresentationState
+    var body: some View {
+        switch state.mode {
+        case .countdown(let c):
+            Text(c.fireDate, style: .timer)
+                .multilineTextAlignment(.trailing)
+        case .paused(let p):
+            Text(Duration.seconds(max(0, p.totalCountdownDuration - p.previouslyElapsedDuration))
+                    .formatted(.time(pattern: .minuteSecond)))
+        default:
+            Image(systemName: "alarm")
+        }
+    }
+}
+SWIFT
+cat > "$WDIR/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleDevelopmentRegion</key><string>\$(DEVELOPMENT_LANGUAGE)</string>
+  <key>CFBundleDisplayName</key><string>$DISPLAY_NAME</string>
+  <key>CFBundleExecutable</key><string>\$(EXECUTABLE_NAME)</string>
+  <key>CFBundleIdentifier</key><string>\$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+  <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+  <key>CFBundleName</key><string>\$(PRODUCT_NAME)</string>
+  <key>CFBundlePackageType</key><string>\$(PRODUCT_BUNDLE_PACKAGE_TYPE)</string>
+  <key>CFBundleShortVersionString</key><string>\$(MARKETING_VERSION)</string>
+  <key>CFBundleVersion</key><string>\$(CURRENT_PROJECT_VERSION)</string>
+  <key>NSExtension</key>
+  <dict>
+    <key>NSExtensionPointIdentifier</key><string>com.apple.widgetkit-extension</string>
+  </dict>
+</dict>
+</plist>
+PLIST
+plutil -lint "$WDIR/Info.plist"
+# アプリが「ロック画面に残り時間を出す」ものを使うと書いておく
+plutil -replace NSSupportsLiveActivities -bool YES "$PL"
+if ! ruby -e 'require "xcodeproj"' 2>/dev/null; then
+  gem install --no-document --install-dir "$WORK/gems" xcodeproj > "$LOGS/gem.log" 2>&1 || { tail -30 "$LOGS/gem.log"; exit 1; }
+  export GEM_PATH="$WORK/gems:${GEM_PATH:-}"
+fi
+ruby - "$PROJ" "$TEAM_ID" "$WIDGET_ID" <<'RUBY' | tee "$LOGS/widget.txt"
+require "xcodeproj"
+path, team, wid = ARGV
+proj = Xcodeproj::Project.open(path)
+app = proj.targets.find { |t| t.name == "App" } or abort("アプリの部品（App）が見つかりません")
+abort("WakeWidget がもうあります") if proj.targets.any? { |t| t.name == "WakeWidget" }
+ext = proj.new_target(:app_extension, "WakeWidget", :ios, "26.0", nil, :swift)
+grp = proj.main_group.new_group("WakeWidget", "WakeWidget")
+src = grp.new_reference("WakeWidget.swift")
+grp.new_reference("Info.plist")
+ext.add_file_references([src])
+ext.build_configurations.each do |c|
+  s = c.build_settings
+  s["PRODUCT_BUNDLE_IDENTIFIER"] = wid
+  s["PRODUCT_NAME"] = "$(TARGET_NAME)"
+  s["INFOPLIST_FILE"] = "WakeWidget/Info.plist"
+  s["GENERATE_INFOPLIST_FILE"] = "NO"
+  s["IPHONEOS_DEPLOYMENT_TARGET"] = "26.0"
+  s["SWIFT_VERSION"] = "5.0"
+  s["TARGETED_DEVICE_FAMILY"] = "1,2"
+  s["DEVELOPMENT_TEAM"] = team
+  s["CODE_SIGN_STYLE"] = "Automatic"
+  s["SKIP_INSTALL"] = "YES"
+  s["APPLICATION_EXTENSION_API_ONLY"] = "YES"
+  s["LD_RUNPATH_SEARCH_PATHS"] = ["$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks"]
+end
+app.add_dependency(ext)
+phase = app.copy_files_build_phases.find { |p| p.name == "Embed Foundation Extensions" } ||
+        app.new_copy_files_build_phase("Embed Foundation Extensions")
+phase.symbol_dst_subfolder_spec = :plug_ins
+bf = phase.add_file_reference(ext.product_reference, true)
+bf.settings = { "ATTRIBUTES" => ["RemoveHeadersOnCopy"] }
+proj.save
+puts "スヌーズの残り時間を出す部品（WakeWidget・#{wid}）をプロジェクトに足しました"
+RUBY
+grep -q "WakeWidget.appex" "$PROJ/project.pbxproj" || { echo "WakeWidget をプロジェクトに足せませんでした"; exit 1; }
 # アプリの ID が App Store Connect のものと同じか
 grep -q "PRODUCT_BUNDLE_IDENTIFIER = $BUNDLE_ID;" "$PROJ/project.pbxproj" || { echo "アプリの ID が $BUNDLE_ID になっていません"; exit 1; }
 grep -o "IPHONEOS_DEPLOYMENT_TARGET = [0-9.]*" "$PROJ/project.pbxproj" | sort -u | tee "$LOGS/deploy-target.txt"
@@ -425,10 +651,16 @@ for K in CFBundleIdentifier CFBundleDisplayName CFBundleShortVersionString CFBun
   echo "  $K = $(/usr/libexec/PlistBuddy -c "Print :$K" "$APP/Info.plist" 2>/dev/null || echo '(なし)')"
 done | tee "$LOGS/info.txt"
 [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist")" = "$BUNDLE_ID" ] || { echo "アプリの ID が違います"; exit 1; }
+# スヌーズの残り時間を出す部品が、アプリの中に入っているか
+APPEX="$APP/PlugIns/WakeWidget.appex"
+[ -d "$APPEX" ] || { ls -la "$APP" "$APP/PlugIns" 2>&1 | head -40; echo "WakeWidget.appex がアプリに入っていません"; exit 1; }
+for K in CFBundleIdentifier CFBundleShortVersionString CFBundleVersion MinimumOSVersion; do
+  echo "  WakeWidget $K = $(/usr/libexec/PlistBuddy -c "Print :$K" "$APPEX/Info.plist" 2>/dev/null || echo '(なし)')"
+done | tee -a "$LOGS/info.txt"
 # 署名せずにビルドしたので、このままでは「Appleでサインイン」の権限がアプリに付いていない。
 # 書き出し（5.）は、アプリに付いている権限を見て本番の署名をするので、先に仮の署名（ad hoc）で権限を付けておく。
 # 中の部品（フレームワーク）から先に署名する（外側だけ署名すると、中が署名されていないと言われる）
-find "$APP" -depth \( -name "*.framework" -o -name "*.dylib" \) -print0 | while IFS= read -r -d '' F; do
+find "$APP" -depth \( -name "*.framework" -o -name "*.dylib" -o -name "*.appex" \) -print0 | while IFS= read -r -d '' F; do
   codesign --force --sign - --timestamp=none "$F" >> "$LOGS/adhoc.log" 2>&1
 done
 codesign --force --sign - --timestamp=none --entitlements "$ENT" "$APP" >> "$LOGS/adhoc.log" 2>&1 \
@@ -488,6 +720,16 @@ DEBUG=$(plutil -extract get-task-allow raw -o - "$LOGS/entitlements.plist" 2>/de
   [ "$DEBUG" != "true" ] || echo "NG 開発用の署名になっています"
   grep -q "com.apple.developer.applesignin" "$LOGS/entitlements.plist" \
     || echo "NG 「Appleでサインイン」の権限（com.apple.developer.applesignin）が入っていません"
+  # スヌーズの残り時間を出す部品も、同じチームで署名されているか
+  SIGNED_APPEX="$SIGNED_APP/PlugIns/WakeWidget.appex"
+  if [ -d "$SIGNED_APPEX" ]; then
+    codesign -d --entitlements - --xml "$SIGNED_APPEX" > "$LOGS/entitlements-widget.plist" 2>/dev/null || true
+    WGOT=$(plutil -extract application-identifier raw -o - "$LOGS/entitlements-widget.plist" 2>/dev/null || echo "(なし)")
+    echo "WakeWidget application-identifier=$WGOT"
+    [ "$WGOT" = "$TEAM_ID.$WIDGET_ID" ] || echo "NG WakeWidget の application-identifier は $TEAM_ID.$WIDGET_ID のはずです"
+  else
+    echo "NG WakeWidget.appex が入っていません"
+  fi
 } | tee "$LOGS/check.txt"
 if grep -q "^NG " "$LOGS/check.txt"; then
   echo "署名の中身がおかしいので、上げずに止めます（logs/check.txt を見てください）"; exit 1

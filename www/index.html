@@ -72,9 +72,12 @@
   header p{margin:6px 0 0;font-size:11.5px;color:var(--usu);letter-spacing:.06em}
 
   .dialbox{position:relative;width:100%;aspect-ratio:1;margin-top:6px}
-  svg.dial{width:100%;height:100%;display:block;overflow:visible;touch-action:none}
+  svg.dial{width:100%;height:100%;display:block;overflow:visible;touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
   .ring{cursor:grab}
   .dialbox.turning .ring{cursor:grabbing}
+  .dialbox{transition:transform .22s cubic-bezier(.3,.7,.4,1.3)}
+  .dialbox.turning{transform:scale(1.025)}
+  .dialbox.holding{transform:scale(.985);transition-duration:.25s}
   .turnHint{margin:9px 0 0;text-align:center;font-size:11px;color:var(--usu);letter-spacing:.04em}
   .turnHint b{color:var(--hari);font-weight:700;font-variant-numeric:tabular-nums}
   .seg{cursor:pointer;transition:opacity .15s}
@@ -151,6 +154,11 @@
   .todoAdd:active{background:#F3F1FE}
 
   .calTools{display:flex;gap:8px;margin-bottom:10px}
+  .seg{position:relative;display:flex;padding:3px;border-radius:12px;background:var(--kasumi);margin-bottom:10px}
+  .seg::before{content:"";position:absolute;top:3px;bottom:3px;left:3px;width:calc(50% - 3px);border-radius:9px;background:var(--shiro);box-shadow:0 1px 4px rgba(42,36,56,.16);transition:transform .36s cubic-bezier(.3,.75,.3,1.12)}
+  .seg.right::before{transform:translateX(100%)}
+  .segBtn{position:relative;flex:1;border:none;background:none;font-family:"Kiwi Maru",serif;font-size:13px;padding:8px 4px;color:var(--usu);cursor:pointer;touch-action:manipulation;transition:color .25s}
+  .segBtn[aria-pressed="true"]{color:var(--sumi)}
   .calScroll{max-height:60vh;overflow-y:auto;background:var(--shiro);border-radius:16px;padding:4px 12px 12px;box-shadow:0 1px 3px rgba(42,36,56,.05);-webkit-overflow-scrolling:touch}
   .mon{margin-top:14px}
   .mon:first-child{margin-top:6px}
@@ -219,7 +227,15 @@
   .memoRow b{display:block;font-size:14.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .memoRow span{display:block;margin-top:3px;font-size:12px;color:var(--usu);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .memoRow span i{font-style:normal;color:var(--sumi);margin-right:8px;font-variant-numeric:tabular-nums}
-  .memoEd{position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;background:var(--kami);padding:env(safe-area-inset-top) 18px env(safe-area-inset-bottom)}
+  .memoEd{position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;background:var(--kami);padding:env(safe-area-inset-top) 18px env(safe-area-inset-bottom);box-shadow:-10px 0 30px rgba(20,16,40,.16)}
+  .memoEd.slideIn{animation:edIn .44s cubic-bezier(.32,.72,0,1)}
+  .memoEd.slideOut{animation:edOut .3s cubic-bezier(.4,0,.7,.4) forwards;pointer-events:none}
+  .memoEd.dragging{transition:none}
+  .memoEd.snapBack{transition:transform .3s cubic-bezier(.32,.72,0,1)}
+  @keyframes edIn{from{transform:translateX(100%)}to{transform:translateX(0)}}
+  @keyframes edOut{from{transform:translateX(var(--edX,0px))}to{transform:translateX(100%)}}
+  .memoShade{position:fixed;inset:0;z-index:59;background:rgba(20,16,40,.18);opacity:0;pointer-events:none;transition:opacity .4s ease}
+  .memoShade.on{opacity:1}
   .memoEd > *{width:100%;max-width:440px;margin-left:auto;margin-right:auto}
   .memoBar{display:flex;align-items:center;gap:4px;padding:8px 0 4px}
   .memoBar button{border:none;background:none;color:var(--hari);font-family:inherit;font-size:15px;padding:8px 6px;cursor:pointer;touch-action:manipulation}
@@ -238,10 +254,17 @@
   .alarm .an{flex:1;min-width:0;font-size:11.5px;color:var(--usu)}
   .alarm .an b{display:block;font-size:13px;font-weight:500;color:var(--sumi);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .alarm.off .at,.alarm.off .an b{color:var(--usu)}
-  .switch{position:relative;width:48px;height:29px;flex-shrink:0;border:none;border-radius:99px;background:var(--kasumi);cursor:pointer;transition:background .2s;touch-action:manipulation}
-  .switch::after{content:"";position:absolute;top:3px;left:3px;width:23px;height:23px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.22);transition:transform .2s}
+  .alarm .at,.alarm .an b{transition:color .3s ease}
+  .snoozePick{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+  .snoozePick > span{font-size:12px;color:var(--usu);margin-right:2px}
+  .snz{height:32px;padding:0 11px;border-radius:10px;border:1px solid var(--kasumi);background:var(--shiro);color:var(--usu);font-size:12px;cursor:pointer;font-family:inherit;touch-action:manipulation}
+  .snz[aria-pressed="true"]{background:var(--hari);color:#fff;border-color:var(--hari)}
+  .switch{position:relative;width:48px;height:29px;flex-shrink:0;border:none;border-radius:99px;background:var(--kasumi);cursor:pointer;transition:background-color .28s ease;touch-action:manipulation}
+  .switch::after{content:"";position:absolute;top:3px;left:3px;width:23px;height:23px;border-radius:99px;background:#fff;box-shadow:0 2px 5px rgba(0,0,0,.2),0 0 1px rgba(0,0,0,.18);transition:transform .34s cubic-bezier(.3,.75,.35,1.25),width .2s ease}
+  .switch:active::after{width:28px}
   .switch[aria-checked="true"]{background:var(--hari)}
   .switch[aria-checked="true"]::after{transform:translateX(19px)}
+  .switch[aria-checked="true"]:active::after{transform:translateX(14px)}
   .nrow{display:flex;align-items:center;gap:10px;background:var(--shiro);border-radius:14px;padding:10px 13px;margin-bottom:7px;box-shadow:0 1px 3px rgba(42,36,56,.05);font-size:13.5px}
   .nrow > span{flex:1;min-width:0}
   .nrow input[type=time]{flex:0 0 auto;width:96px;padding:7px 8px}
@@ -384,7 +407,23 @@
   .setCount{font-size:10.5px;color:var(--usu);margin:2px 0 10px}
 
   footer{margin-top:30px;text-align:center;font-size:10.5px;color:#A69FB8;line-height:1.9}
-  @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+  /* 押したときの動き: 指で押すと少し縮み、離すとばねのように戻る（iPhone のボタンのように）。
+     iPhone は、ページが指の動き（touchstart）を聞いていないと、押している印（:active）を付けない。下の JS で聞いている */
+  .add,.vbtn,.tab,.wday,.snz,.mcBtn,.memoNew,.mbtn,.fcTab,.x,.chk,.segBtn,.todoAdd{transition:transform .26s cubic-bezier(.3,.7,.4,1.5),background-color .15s,color .15s,border-color .15s,opacity .15s}
+  .add:active,.vbtn:active,.tab:active,.wday:active,.snz:active,.mcBtn:active,.memoNew:active,.mbtn:active,.fcTab:active,.segBtn:active,.todoAdd:active{transform:scale(.94);transition-duration:.07s}
+  .x:active,.chk:active{transform:scale(.8);transition-duration:.07s}
+  .memoBar button{transition:opacity .2s}
+  .memoBar button:active{opacity:.35;transition-duration:.04s}
+  .memoRow,.mcDay{transition:background-color .25s}
+  .memoRow:active,.mcDay:active{transition-duration:0s}
+  /* 切りかえた画面が、下からふわっと出る */
+  .viewIn{animation:viewIn .32s cubic-bezier(.2,.8,.3,1)}
+  @keyframes viewIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+  /* 足した行が出る・消した行がたたまれる */
+  .born{animation:born .42s cubic-bezier(.2,.8,.3,1.15)}
+  @keyframes born{from{opacity:0;transform:translateY(-8px) scale(.97)}to{opacity:1;transform:none}}
+  .gone{opacity:0;transform:translateX(28px);margin-top:0!important;margin-bottom:0!important;padding-top:0!important;padding-bottom:0!important;transition:height .28s ease,opacity .2s ease,transform .28s ease,margin .28s ease,padding .28s ease!important}
+  @media (prefers-reduced-motion:reduce){*{transition:none!important}.viewIn,.born,.memoEd.slideIn,.memoEd.slideOut{animation:none!important}.dialbox.turning,.dialbox.holding{transform:none}}
 
   /* ダークモード（iPhone の「設定」→「画面表示と明るさ」→「ダーク」。夜だけ自動で切り替える設定もある）
      名前のついた色（--kami など）を暗い色に置きかえ、直接書いてある色だけ、ここで上書きする。
@@ -491,7 +530,7 @@
       </div>
     </div>
 
-    <p class="turnHint" id="turnHint" data-i18n="turnHint">円をつまんで回すと、予定ぜんたいをずらせます</p>
+    <p class="turnHint" id="turnHint" data-i18n="turnHint">円を長押ししてから回すと、予定ぜんたいをずらせます</p>
 
     <section id="scheduleSec">
       <h2 data-i18n="scheduleTitle">よてい</h2>
@@ -533,6 +572,7 @@
         </div>
         <div class="row"><div class="wdaysPick" id="aDays"></div></div>
         <p class="sub" style="margin:-3px 0 9px" data-i18n="alarmDaysSub">曜日をえらばないと、1回だけ鳴ります</p>
+        <div class="row" id="aSnoozeRow"><div class="snoozePick" id="aSnooze"></div></div>
         <button class="add" id="aAdd" data-i18n="alarmAdd">目覚ましを足す</button>
         <p class="warn" id="aWarn"></p>
         <p class="aNote" id="aNote"></p>
@@ -603,7 +643,6 @@
       <div class="viewBar">
         <button class="vbtn" id="vList" aria-pressed="true" data-i18n="viewList">リスト</button>
         <button class="vbtn" id="vCal" aria-pressed="false" data-i18n="viewCal">カレンダー</button>
-        <button class="vbtn" id="vMonth" aria-pressed="false" data-i18n="viewMonth">月表示</button>
         <button class="vbtn" id="vMemo" aria-pressed="false" data-i18n="viewMemo">メモ</button>
       </div>
 
@@ -614,15 +653,20 @@
       </div>
 
       <div id="calView" style="display:none">
-        <div class="calTools">
-          <button class="tool" id="calToday" style="flex:1" data-i18n="calToday">きょうへ</button>
+        <div class="seg" id="calSeg">
+          <button class="segBtn" id="cmList" aria-pressed="true" data-i18n="calModeList">一覧</button>
+          <button class="segBtn" id="cmMonth" aria-pressed="false" data-i18n="calModeMonth">月表示</button>
         </div>
-        <div class="calScroll" id="calScroll"></div>
-      </div>
-
-      <div id="monthView" style="display:none">
-        <div class="mcal" id="mcal"></div>
-        <div class="calDay" id="calDay"></div>
+        <div id="calListBox">
+          <div class="calTools">
+            <button class="tool" id="calToday" style="flex:1" data-i18n="calToday">きょうへ</button>
+          </div>
+          <div class="calScroll" id="calScroll"></div>
+        </div>
+        <div id="monthView" style="display:none">
+          <div class="mcal" id="mcal"></div>
+          <div class="calDay" id="calDay"></div>
+        </div>
       </div>
 
       <div id="memoView" style="display:none">
@@ -636,6 +680,7 @@
         <div id="memoList"></div>
       </div>
 
+      <div class="memoShade" id="memoShade"></div>
       <div class="memoEd" id="memoEd" style="display:none" role="dialog" aria-modal="true">
         <div class="memoBar">
           <button class="memoBack" id="memoBack"><svg width="13" height="21" viewBox="0 0 13 21" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.5 2L2.5 10.5l8 8.5"/></svg><span data-i18n="memoBack">メモ</span></button>
@@ -816,7 +861,7 @@
       nowLabel: "いま",
       durFmt: (h,m) => `${h?h+"時間":""}${m?m+"分":(h?"":"0分")}`,
       tabClock: "とけい・よてい", tabTodo: "やること", tabFish: "集中釣り",
-      turnHint: "円をつまんで回すと、予定ぜんたいをずらせます",
+      turnHint: "円を長押ししてから回すと、予定ぜんたいをずらせます",
       scheduleTitle: "よてい",
       addNew: "あたらしく 足す",
       addNewClockSub: "日をまたぐ時間(23:00〜6:00 など)も入れられます",
@@ -832,7 +877,8 @@
       mysetSave: "いまの予定を保存",
       todoTitle: "やること",
       todoSub: "日付・期間・毎週・毎年から えらべます",
-      viewList: "リスト", viewCal: "カレンダー", viewMonth: "月表示", viewMemo: "メモ",
+      viewList: "リスト", viewCal: "カレンダー", viewMemo: "メモ",
+      calModeList: "一覧", calModeMonth: "月表示",
       somedayTitle: "いつか（日付なし）",
       calToday: "きょうへ",
       placeholderTodoName: "やること(例: 友人と釣りに行く)",
@@ -946,7 +992,7 @@
       totalTxtFmt: (uh,um,fh,fm) => `うまっている ${uh}時間${um}分 ／ あいている ${fh}時間${fm}分`,
       actNowNone: "よてい なし",
       leftNowFmt: (h,m) => `あと ${h?h+"時間":""}${m}分`,
-      turnHintDefault: "円をつまんで回すと、予定ぜんたいをずらせます",
+      turnHintDefault: "円を長押ししてから回すと、予定ぜんたいをずらせます",
       turnShiftFmt: (sign,hh,mm) => `ぜんたいを <b>${sign}${hh?hh+"時間":""}${mm?mm+"分":(hh?"":"0分")}</b> ずらす`,
       warnNameRequired: "なまえを入れてください",
       warnSameTime: "はじまりと おわりが同じです",
@@ -1006,6 +1052,9 @@
       alarmAdd: "目覚ましを足す",
       alarmDefaultName: "目覚まし",
       alarmStop: "止める",
+      alarmSnooze: "スヌーズ", alarmSnoozing: "スヌーズ中", snoozeOff: "なし",
+      snoozeMinFmt: m => `${m}分`,
+      snoozeLabelFmt: m => `スヌーズ ${m}分`,
       alarmOnce: "1回だけ", alarmEveryday: "毎日", alarmWeekdays: "平日", alarmWeekend: "土日",
       alarmEmpty: "目覚ましは、まだありません",
       alarmToggleAria: "目覚ましのオン・オフ",
@@ -1027,7 +1076,7 @@
       nowLabel: "Now",
       durFmt: (h,m) => `${h?h+"h ":""}${m?m+"m":(h?"":"0m")}`,
       tabClock: "Clock & Plan", tabTodo: "To-Do", tabFish: "Focus Fishing",
-      turnHint: "Pinch and turn the circle to shift your whole schedule",
+      turnHint: "Press and hold the circle, then turn it to shift your whole schedule",
       scheduleTitle: "Plan",
       addNew: "Add New",
       addNewClockSub: "You can add times that cross midnight (e.g. 23:00–6:00) too",
@@ -1043,7 +1092,8 @@
       mysetSave: "Save current schedule",
       todoTitle: "To-Do",
       todoSub: "Choose from date, range, weekly, or yearly",
-      viewList: "List", viewCal: "Calendar", viewMonth: "Month", viewMemo: "Notes",
+      viewList: "List", viewCal: "Calendar", viewMemo: "Notes",
+      calModeList: "List", calModeMonth: "Month",
       somedayTitle: "Someday (no date)",
       calToday: "Today",
       placeholderTodoName: "To-do (e.g. Go fishing with a friend)",
@@ -1157,7 +1207,7 @@
       totalTxtFmt: (uh,um,fh,fm) => `Busy ${uh}h ${um}m / Free ${fh}h ${fm}m`,
       actNowNone: "Nothing scheduled",
       leftNowFmt: (h,m) => `${h?h+"h ":""}${m}m left`,
-      turnHintDefault: "Pinch and turn the circle to shift your whole schedule",
+      turnHintDefault: "Press and hold the circle, then turn it to shift your whole schedule",
       turnShiftFmt: (sign,hh,mm) => `Shift everything by <b>${sign}${hh?hh+"h ":""}${mm?mm+"m":(hh?"":"0m")}</b>`,
       warnNameRequired: "Please enter a name",
       warnSameTime: "Start and end are the same",
@@ -1217,6 +1267,9 @@
       alarmAdd: "Add alarm",
       alarmDefaultName: "Alarm",
       alarmStop: "Stop",
+      alarmSnooze: "Snooze", alarmSnoozing: "Snoozing", snoozeOff: "Off",
+      snoozeMinFmt: m => `${m} min`,
+      snoozeLabelFmt: m => `Snooze ${m} min`,
       alarmOnce: "Once", alarmEveryday: "Every day", alarmWeekdays: "Weekdays", alarmWeekend: "Weekends",
       alarmEmpty: "No alarms yet",
       alarmToggleAria: "Turn alarm on or off",
@@ -1586,14 +1639,59 @@
     const d = Math.hypot(x, y);
     return d >= R_IN - 6 && d <= R_OUT + 6;
   }
+  // マウスは押したらすぐ回せる。指（iPhone）は、スクロールしようとしてまちがえて回さないように、
+  // 少し長押ししてから回す（長押しが決まったら、ブルッと知らせて円を少し大きくする）。
+  // 長押しの前に指が動いたら、ふつうのスクロールにする
+  const HOLD_MS = 280, SLOP = 10;
+  let hold = null;
   dialEl.addEventListener("pointerdown", ev=>{
-    if(!inRing(ev)) return;
+    if(ev.pointerType === "touch" || !inRing(ev)) return;
     drag = { moved: 0, last: angleMin(ev), pointerId: ev.pointerId };
     dialEl.setPointerCapture(ev.pointerId);
     boxEl.classList.add("turning");
   });
+  dialEl.addEventListener("touchstart", ev=>{
+    cancelHold();
+    if(drag || ev.touches.length !== 1) return;
+    const t = ev.touches[0];
+    if(!inRing(t)) return;
+    hold = { sx: t.clientX, sy: t.clientY, clientX: t.clientX, clientY: t.clientY, timer: setTimeout(()=>{
+      if(!hold) return;
+      boxEl.classList.remove("holding");
+      drag = { moved: 0, last: angleMin(hold), pointerId: null };
+      hold = null;
+      boxEl.classList.add("turning");
+      buzz("grab");
+      showTurn();
+    }, HOLD_MS) };
+    boxEl.classList.add("holding");
+  }, { passive: true });
+  dialEl.addEventListener("touchmove", ev=>{
+    const t = ev.touches[0];
+    if(!t) return;
+    if(hold){
+      if(Math.hypot(t.clientX - hold.sx, t.clientY - hold.sy) > SLOP) cancelHold();   // スクロールだった
+      else{ hold.clientX = t.clientX; hold.clientY = t.clientY; }
+      return;
+    }
+    if(!drag || drag.pointerId != null) return;
+    ev.preventDefault();   // 回しているあいだは、画面をスクロールさせない
+    turnTo(t);
+  }, { passive: false });
+  const touchEnd = ()=>{ cancelHold(); if(drag && drag.pointerId == null) endDrag(); };
+  dialEl.addEventListener("touchend", touchEnd);
+  dialEl.addEventListener("touchcancel", touchEnd);
+  function cancelHold(){
+    if(!hold) return;
+    clearTimeout(hold.timer);
+    hold = null;
+    boxEl.classList.remove("holding");
+  }
   dialEl.addEventListener("pointermove", ev=>{
-    if(!drag) return;
+    if(!drag || drag.pointerId == null) return;
+    turnTo(ev);
+  });
+  function turnTo(ev){
     const now = angleMin(ev);
     let step = now - drag.last;
     if(step >  720) step -= 1440;
@@ -1602,7 +1700,7 @@
     drag.moved += Math.abs(step);
     turn = wrapMin(turn + step);
     drawDial(); drawNow(); showTurn();
-  });
+  }
   function endDrag(){
     if(!drag) return;
     const wasTap = drag.moved < 4;
@@ -1619,8 +1717,8 @@
     showTurn();
     commit();
   }
-  dialEl.addEventListener("pointerup", endDrag);
-  dialEl.addEventListener("pointercancel", endDrag);
+  dialEl.addEventListener("pointerup", ev=>{ if(drag && drag.pointerId != null) endDrag(); });
+  dialEl.addEventListener("pointercancel", ev=>{ if(drag && drag.pointerId != null) endDrag(); });
 
   function showTurn(){
     const h = $("turnHint");
@@ -1632,12 +1730,43 @@
     h.innerHTML = T.turnShiftFmt(sign, hh, mm);
   }
 
+  // 「視差効果を減らす」の設定なら、動きを付けない
+  function reduceMotion(){ return !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches); }
+  // 指に小さな手ごたえを返す（iPhone のアプリのときだけ。部品が古いときは何もしない）
+  function buzz(kind){
+    const N = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Notice;
+    if(N && typeof N.tap === "function") N.tap({ kind: kind || "light" }).catch(() => {});
+  }
+  // 画面を切りかえたときに、下からふわっと出す
+  function popIn(el){
+    if(!el || reduceMotion()) return;
+    el.classList.remove("viewIn");
+    void el.offsetWidth;
+    el.classList.add("viewIn");
+    el.addEventListener("animationend", () => el.classList.remove("viewIn"), { once: true });
+  }
+  // 消した行を、たたみながら消す。たたみ終わったら done
+  function collapseOut(el, done){
+    if(!el || reduceMotion()){ done(); return; }
+    el.style.height = el.offsetHeight + "px";
+    el.style.overflow = "hidden";
+    void el.offsetWidth;
+    el.classList.add("gone");
+    el.style.height = "0px";
+    setTimeout(done, 290);
+  }
+  // iPhone は、ページが指の動きを聞いていないと、ボタンを押している印（:active）を付けない。
+  // 何もしない受け手を置いて、押したときの動きが出るようにする
+  document.addEventListener("touchstart", () => {}, { passive: true });
+
   const tstore = {
     load(){ try{ const v=localStorage.getItem("yarukoto"); return v?JSON.parse(v):null; }catch(e){ return null; } },
     save(v){ try{ localStorage.setItem("yarukoto",JSON.stringify(v)); }catch(e){} }
   };
   let todos = tstore.load() || [];
   let todoView = "list";
+  // カレンダーの見せ方（一覧か、月の表か）。次に開いたときも同じにする
+  let calMode = (() => { try{ return localStorage.getItem("calMode") === "month" ? "month" : "list"; }catch(e){ return "list"; } })();
   let calFocus = null;
 
   const WDN = T.wdn;
@@ -1795,10 +1924,26 @@
     saveTodos();
   };
 
-  $("vList").onclick = ()=>{ todoView = "list"; renderTodos(); };
-  $("vCal").onclick  = ()=>{ todoView = "cal"; renderTodos(); scrollToMonth(calFocus || todayStr()); };
-  $("vMonth").onclick = ()=>{ todoView = "month"; renderTodos(); };
-  $("vMemo").onclick = ()=>{ todoView = "memo"; renderTodos(); };
+  function setView(v){
+    if(todoView === v) return;
+    todoView = v;
+    renderTodos();
+    if(v === "cal" && calMode === "list") scrollToMonth(calFocus || todayStr());
+    popIn($({ list: "listView", cal: "calView", memo: "memoView" }[v]));
+  }
+  function setCalMode(m){
+    if(calMode === m) return;
+    calMode = m;
+    try{ localStorage.setItem("calMode", m); }catch(e){}
+    renderTodos();
+    if(m === "list") scrollToMonth(calFocus || todayStr());
+    popIn($(m === "month" ? "monthView" : "calListBox"));
+  }
+  $("vList").onclick = () => setView("list");
+  $("vCal").onclick  = () => setView("cal");
+  $("vMemo").onclick = () => setView("memo");
+  $("cmList").onclick  = () => setCalMode("list");
+  $("cmMonth").onclick = () => setCalMode("month");
   $("calToday").onclick = ()=>{ calFocus = todayStr(); renderTodos(); scrollToMonth(calFocus); };
 
   function jumpToAdd(dateVal){
@@ -1832,12 +1977,15 @@
   function renderTodos(){
     $("vList").setAttribute("aria-pressed", todoView === "list");
     $("vCal").setAttribute("aria-pressed",  todoView === "cal");
-    $("vMonth").setAttribute("aria-pressed", todoView === "month");
     $("vMemo").setAttribute("aria-pressed", todoView === "memo");
     $("listView").style.display = todoView === "list" ? "" : "none";
     $("calView").style.display  = todoView === "cal"  ? "" : "none";
-    $("monthView").style.display = todoView === "month" ? "" : "none";
     $("memoView").style.display = todoView === "memo" ? "" : "none";
+    $("cmList").setAttribute("aria-pressed", calMode === "list");
+    $("cmMonth").setAttribute("aria-pressed", calMode === "month");
+    $("calSeg").classList.toggle("right", calMode === "month");
+    $("calListBox").style.display = calMode === "list" ? "" : "none";
+    $("monthView").style.display = calMode === "month" ? "" : "none";
     $("todoAddBox").style.display = todoView === "memo" ? "none" : "";
     const dated = todos.filter(t=>t.kind !== "none")
       .map(t=>({ t, key: nextOccurrence(t) || "9999-99-99" }))
@@ -1846,8 +1994,8 @@
     const someday = todos.filter(t=>t.kind === "none");
     $("todoDated").innerHTML = dated.length ? dated.map(todoRow).join("") : `<p class="todoEmpty">${T.todoDatedEmpty}</p>`;
     $("todoSomeday").innerHTML = someday.length ? someday.map(todoRow).join("") : `<p class="todoEmpty">${T.todoSomedayEmpty}</p>`;
-    if(todoView === "cal") drawCalendar();
-    if(todoView === "month") drawMonth();
+    if(todoView === "cal" && calMode === "list") drawCalendar();
+    if(todoView === "cal" && calMode === "month") drawMonth();
     if(todoView === "memo") renderMemos();
     bindTodoRows();
   }
@@ -2108,7 +2256,16 @@
     $("memoBody").value = x.body || "";
     $("memoWhen").textContent = memoTime(x.updated, true);
     disarmMemoDel();
-    $("memoEd").style.display = "flex";
+    const ed = $("memoEd");
+    ed.classList.remove("slideOut", "snapBack");
+    ed.style.transform = "";
+    ed.style.display = "flex";
+    if(!reduceMotion()){
+      ed.classList.remove("slideIn");
+      void ed.offsetWidth;          // 同じ動きをもう一度始めるため
+      ed.classList.add("slideIn");
+      $("memoShade").classList.add("on");
+    }
     document.body.classList.add("memoOpen");
     if(!id) $("memoTitle").focus();
   }
@@ -2132,10 +2289,67 @@
     memoId = null;
     disarmMemoDel();
     if(document.activeElement) document.activeElement.blur();
-    $("memoEd").style.display = "none";
-    document.body.classList.remove("memoOpen");
     renderMemos();
+    const ed = $("memoEd");
+    const done = () => {
+      if(memoId) return;            // 閉じているあいだに、また開いた
+      ed.style.display = "none";
+      ed.classList.remove("slideIn", "slideOut", "snapBack", "dragging");
+      ed.style.transform = "";
+      document.body.classList.remove("memoOpen");
+    };
+    $("memoShade").classList.remove("on");
+    if(reduceMotion() || ed.style.display === "none"){ done(); return; }
+    // 指で引いていたところから、右へすべって消える
+    const m = /translateX\((-?[\d.]+)px\)/.exec(ed.style.transform || "");
+    ed.style.setProperty("--edX", (m ? m[1] : 0) + "px");
+    ed.style.transform = "";
+    ed.classList.remove("slideIn", "snapBack", "dragging");
+    ed.classList.add("slideOut");
+    setTimeout(done, 300);
   }
+  // 画面の左の端から右へ指で引くと、メモを閉じて一覧に戻る（iPhone の「戻る」と同じ）
+  (() => {
+    const ed = $("memoEd");
+    let sx = 0, sy = 0, st = 0, dx = 0, on = false, decided = false;
+    ed.addEventListener("touchstart", e => {
+      const t = e.touches[0];
+      on = e.touches.length === 1 && t.clientX < 28;
+      decided = false; dx = 0;
+      if(!on) return;
+      sx = t.clientX; sy = t.clientY; st = Date.now();
+    }, { passive: true });
+    ed.addEventListener("touchmove", e => {
+      if(!on) return;
+      const t = e.touches[0];
+      const mx = t.clientX - sx, my = t.clientY - sy;
+      if(!decided){
+        if(Math.abs(mx) < 8 && Math.abs(my) < 8) return;
+        decided = true;
+        if(mx <= 0 || Math.abs(my) > Math.abs(mx)){ on = false; return; }
+        ed.classList.remove("slideIn", "snapBack");
+        ed.classList.add("dragging");
+        if(document.activeElement) document.activeElement.blur();
+      }
+      e.preventDefault();
+      dx = Math.max(0, mx);
+      ed.style.transform = `translateX(${dx}px)`;
+      $("memoShade").style.opacity = String(Math.max(0, 1 - dx / ed.offsetWidth));
+    }, { passive: false });
+    const end = () => {
+      if(!on || !decided){ on = false; return; }
+      on = false;
+      ed.classList.remove("dragging");
+      $("memoShade").style.opacity = "";
+      const fast = dx / Math.max(1, Date.now() - st) > 0.5;
+      if(dx > ed.offsetWidth * 0.35 || (fast && dx > 40)){ closeMemo(); return; }
+      ed.classList.add("snapBack");
+      ed.style.transform = "translateX(0px)";
+      setTimeout(() => { ed.classList.remove("snapBack"); if(memoId) ed.style.transform = ""; }, 320);
+    };
+    ed.addEventListener("touchend", end);
+    ed.addEventListener("touchcancel", end);
+  })();
   function disarmMemoDel(){
     clearTimeout(memoDelTimer);
     memoDelTimer = 0;
@@ -2190,6 +2404,9 @@
   let nset = Object.assign({ plan: false, todo: false, todoTime: "08:00" }, nstore.load());
   const nativeState = { notify: "prompt", alarmKit: false, alarm: "none" };
   let aDays = [];
+  let aSnooze = 9;                  // スヌーズの分（0 ならなし）。iPhone の時計アプリと同じ9分から
+  const SNOOZE_MIN = [0, 5, 9, 10, 15];
+  let bornAlarm = null;             // 足したばかりの目覚まし（出てくる動きを付ける）
   let noticeTimer = 0;
   // 起動の途中（下の initNative より前）に予定ややることが保存されても、まだ通知を入れ直さない。
   // var にしているのは、宣言より前に呼ばれても使えるようにするため
@@ -2207,12 +2424,14 @@
     }
     return null;
   }
-  // 1回だけの目覚ましは、鳴る時刻を過ぎたらオフにする
+  // 1回だけの目覚ましは、鳴る時刻を過ぎたらオフにする（ended に時刻を残す。鳴っている最中やスヌーズ中に
+  // アプリを開いても、iPhone の目覚ましを止めないように、しばらくは soft として伝える）
   function expireAlarms(){
     let changed = false;
-    alarms.forEach(a => { if(a.on && !a.days.length && a.at && Date.now() >= a.at){ a.on = false; changed = true; } });
+    alarms.forEach(a => { if(a.on && !a.days.length && a.at && Date.now() >= a.at){ a.on = false; a.ended = a.at; changed = true; } });
     if(changed) astore.save(alarms);
   }
+  const snoozeOf = a => (a.snooze == null ? 9 : a.snooze);
   function daysLabel(days){
     const k = days.slice().sort().join(",");
     if(!days.length) return T.alarmOnce;
@@ -2230,30 +2449,40 @@
     expireAlarms();
     $("alarmSub").textContent = !Notice ? T.nativeOnly : nativeState.alarmKit ? T.alarmSubKit : T.alarmSubNotify;
     const list = alarms.slice().sort((a, b) => (a.h*60 + a.mi) - (b.h*60 + b.mi));
-    $("alarmList").innerHTML = list.length ? list.map(a => `<div class="alarm ${a.on ? "" : "off"}">
+    $("aSnoozeRow").style.display = snoozeOn() ? "" : "none";
+    $("alarmList").innerHTML = list.length ? list.map(a => `<div class="alarm ${a.on ? "" : "off"} ${a.id === bornAlarm && !reduceMotion() ? "born" : ""}">
         <span class="at">${pad(a.h)}:${pad(a.mi)}</span>
-        <span class="an"><b>${esc(a.name || T.alarmDefaultName)}</b>${daysLabel(a.days)}</span>
+        <span class="an"><b>${esc(a.name || T.alarmDefaultName)}</b>${daysLabel(a.days)}${snoozeOf(a) && snoozeOn() ? " ・ " + T.snoozeLabelFmt(snoozeOf(a)) : ""}</span>
         <button class="switch" role="switch" aria-checked="${a.on}" data-aon="${esc(a.id)}" aria-label="${T.alarmToggleAria}"></button>
         <button class="x" data-adel="${esc(a.id)}" aria-label="${T.delAria}">×</button>
       </div>`).join("") : `<p class="todoEmpty">${T.alarmEmpty}</p>`;
+    bornAlarm = null;
+    // スイッチは、その場で切りかえて動きを見せる（並べ直すと動きが消えるので、並べ直さない）
     $("alarmList").querySelectorAll("[data-aon]").forEach(b => b.onclick = async () => {
       const a = alarms.find(x => x.id === b.dataset.aon);
       if(!a) return;
       a.on = !a.on;
+      a.ended = null;
       if(a.on) a.at = a.days.length ? null : nextRing(a);
       astore.save(alarms);
-      renderAlarms();
+      b.setAttribute("aria-checked", String(a.on));
+      b.closest(".alarm").classList.toggle("off", !a.on);
+      buzz();
       if(a.on) await alarmAllowed(a);
+      else{ $("aNote").textContent = ""; $("aWarn").textContent = ""; }
       syncAlarms();
     });
     $("alarmList").querySelectorAll("[data-adel]").forEach(b => b.onclick = () => {
       alarms = alarms.filter(x => x.id !== b.dataset.adel);
       astore.save(alarms);
       $("aNote").textContent = "";
-      renderAlarms();
       syncAlarms();
+      collapseOut(b.closest(".alarm"), renderAlarms);
     });
   }
+  // スヌーズを選べるのは、iOS 26 からの目覚まし（AlarmKit）のときだけ（通知で代わりに知らせるときは無い）。
+  // ブラウザで見たときは、見た目をたしかめられるように出しておく
+  const snoozeOn = () => !Notice || nativeState.alarmKit;
   function renderNotices(){
     $("nPlan").setAttribute("aria-checked", String(!!nset.plan));
     $("nTodo").setAttribute("aria-checked", String(!!nset.todo));
@@ -2289,8 +2518,11 @@
   function syncAlarms(){
     if(!Notice) return;
     if(!nativeState.alarmKit){ syncNotices(); return; }   // 通知で代わりに知らせる
-    const list = alarms.filter(a => a.on).map(a => ({ id: a.id, h: a.h, mi: a.mi, days: a.days, title: a.name || T.alarmDefaultName }));
-    Notice.setAlarms({ items: list, stop: T.alarmStop }).catch(e => console.warn("alarm sync failed", e));
+    const list = alarms.filter(a => a.on).map(a => ({ id: a.id, h: a.h, mi: a.mi, days: a.days, title: a.name || T.alarmDefaultName, snooze: snoozeOf(a) }));
+    // 2時間以内に終わった「1回だけ」の目覚まし（鳴っている最中やスヌーズ中なら、iPhone が止めずに残す）
+    const soft = alarms.filter(a => !a.on && a.ended && Date.now() - a.ended < 2 * 3600e3).map(a => a.id);
+    Notice.setAlarms({ items: list, soft, stop: T.alarmStop, snooze: T.alarmSnooze, snoozing: T.alarmSnoozing })
+      .catch(e => console.warn("alarm sync failed", e));
   }
   // 通知の予約を、いまの予定・やること・設定に合わせて入れ直す（少し待ってまとめて1回）。
   // iPhone は通知の予約を64件までしか持てないので、目覚まし・よてい・やること（近い日から）の順に60件まで
@@ -2338,14 +2570,22 @@
     if(i === -1) aDays.push(d); else aDays.splice(i, 1);
     b.setAttribute("aria-pressed", String(i === -1));
   });
+  // スヌーズの分をえらぶ
+  $("aSnooze").innerHTML = `<span>${T.alarmSnooze}</span>` + SNOOZE_MIN.map(m =>
+    `<button type="button" class="snz" data-snz="${m}" aria-pressed="${m === aSnooze}">${m ? T.snoozeMinFmt(m) : T.snoozeOff}</button>`).join("");
+  $("aSnooze").querySelectorAll(".snz").forEach(b => b.onclick = () => {
+    aSnooze = +b.dataset.snz;
+    $("aSnooze").querySelectorAll(".snz").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+  });
   $("aAdd").onclick = async () => {
     $("aWarn").textContent = ""; $("aNote").textContent = "";
     const v = $("aTime").value;
     if(!v) return;
     const [h, mi] = v.split(":").map(Number);
-    const a = { id: newUuid(), h, mi, days: aDays.slice().sort(), name: $("aName").value.trim().slice(0, 12), on: true, at: null };
+    const a = { id: newUuid(), h, mi, days: aDays.slice().sort(), name: $("aName").value.trim().slice(0, 12), on: true, at: null, snooze: aSnooze };
     if(!a.days.length) a.at = nextRing(a);
     alarms.push(a);
+    bornAlarm = a.id;
     astore.save(alarms);
     $("aName").value = "";
     aDays = [];
@@ -2357,6 +2597,9 @@
   async function switchNotice(key){
     $("nWarn").textContent = "";
     let on = !nset[key];
+    // 先にスイッチだけ動かす（許可を聞いているあいだも、押した手ごたえがあるように）
+    $(key === "plan" ? "nPlan" : "nTodo").setAttribute("aria-checked", String(on));
+    buzz();
     if(on && !(await askNotify())){
       $("nWarn").textContent = Notice ? T.noticeDenied : T.nativeOnly;
       on = false;
