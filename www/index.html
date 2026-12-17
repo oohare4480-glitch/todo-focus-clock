@@ -222,6 +222,44 @@
   .memoHead{display:flex;gap:8px;align-items:center}
   .memoNew{width:44px;height:44px;flex-shrink:0;border:none;border-radius:13px;background:var(--hari);color:#fff;cursor:pointer;display:grid;place-items:center;touch-action:manipulation}
   .memoCount{margin:12px 2px 7px;font-size:11px;color:var(--usu)}
+  /* フォルダ（iPhone のメモの「フォルダ」の画面と同じ形） */
+  .memoNav{display:flex;align-items:center;gap:6px;margin:0 0 2px}
+  .memoNav button{border:none;background:none;color:var(--hari);font-family:inherit;font-size:15px;padding:6px 4px;cursor:pointer;touch-action:manipulation}
+  .memoNav .memoUp{display:flex;align-items:center;gap:3px;font-size:16px;padding-left:0}
+  .memoNav .sp{flex:1}
+  .memoFolderTitle{margin:2px 2px 10px;font-size:24px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .folderLbl{margin:16px 2px 7px;font-size:12px;font-weight:700;color:var(--usu)}
+  .folderRow{display:flex;align-items:center;gap:11px;width:100%;padding:12px 14px;border:none;border-bottom:1px solid var(--kasumi);background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;transition:background-color .25s}
+  .folderRow:last-child{border-bottom:none}
+  .folderRow:active{background:#F3F1FE;transition-duration:0s}
+  .folderRow svg{flex-shrink:0;color:var(--hari)}
+  .folderRow b{flex:1;min-width:0;font-size:14.5px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .folderRow i{font-style:normal;font-size:13px;color:var(--usu);font-variant-numeric:tabular-nums}
+  .folderRow .chev{color:var(--kasumi);font-size:17px;margin-left:2px}
+  .newFolder{display:flex;align-items:center;gap:6px;margin:12px 2px 0;border:none;background:none;color:var(--hari);font-family:inherit;font-size:15px;padding:6px 0;cursor:pointer;touch-action:manipulation}
+  .navIn{animation:navIn .46s cubic-bezier(.32,.72,0,1)}
+  .navBack{animation:navBack .46s cubic-bezier(.32,.72,0,1)}
+  @keyframes navIn{from{transform:translateX(42%);opacity:0}to{transform:none;opacity:1}}
+  @keyframes navBack{from{transform:translateX(-30%);opacity:0}to{transform:none;opacity:1}}
+  /* 名前を入れる小さい窓（新しいフォルダ・名前の変更） */
+  .sheetBack{position:fixed;inset:0;z-index:70;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(20,16,40,.32);animation:fadeIn .2s ease}
+  .sheet{width:100%;max-width:290px;background:var(--shiro);border-radius:16px;padding:18px 16px 12px;text-align:center;box-shadow:0 12px 40px rgba(20,16,40,.25);animation:sheetIn .3s cubic-bezier(.2,.9,.3,1.1)}
+  .sheet b{display:block;font-size:16px}
+  .sheet .sub{margin:5px 0 12px}
+  .sheet input{width:100%}
+  .sheet .warn{min-height:0;margin:6px 0 0}
+  .sheetBtns{display:flex;gap:8px;margin-top:12px}
+  .sheetBtns button{flex:1;border:none;border-radius:11px;padding:11px 0;font-family:inherit;font-size:15px;cursor:pointer;background:var(--kami);color:var(--hari);touch-action:manipulation}
+  .sheetBtns button.main{background:var(--hari);color:#fff;font-weight:700}
+  @keyframes fadeIn{from{opacity:0}}
+  @keyframes sheetIn{from{transform:scale(1.12);opacity:0}}
+  /* メモを移すフォルダを選ぶ板（下から出る） */
+  .pickBack{position:fixed;inset:0;z-index:70;background:rgba(20,16,40,.32);display:flex;flex-direction:column;justify-content:flex-end;animation:fadeIn .2s ease}
+  .pick{background:var(--kami);border-radius:18px 18px 0 0;padding:14px 16px calc(18px + env(safe-area-inset-bottom));max-height:70vh;overflow-y:auto;animation:pickIn .42s cubic-bezier(.32,.72,0,1)}
+  .pick > b{display:block;text-align:center;font-size:15px;margin-bottom:10px}
+  .pick .folderRow.cur b{color:var(--hari);font-weight:700}
+  .pick .pickCancel{display:block;width:100%;margin-top:10px;border:none;border-radius:13px;padding:13px 0;background:var(--shiro);color:var(--hari);font-family:inherit;font-size:15px;font-weight:700;cursor:pointer}
+  @keyframes pickIn{from{transform:translateY(100%)}}
   .memoList{background:var(--shiro);border-radius:16px;box-shadow:0 1px 3px rgba(42,36,56,.05);overflow:hidden}
   .memoRow{display:block;width:100%;padding:11px 14px;border:none;border-bottom:1px solid var(--kasumi);background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
   .memoRow:last-child{border-bottom:none}
@@ -254,7 +292,7 @@
   .quickMemo:active{transform:scale(.88);transition-duration:.07s}
   body.memoOpen .quickMemo{opacity:0;transform:scale(.6);pointer-events:none}
   /* 行を左へすべらせると、右に「削除」が出る */
-  .alarm,.todo,.item,.memoRow{position:relative;touch-action:pan-y}
+  .alarm,.todo,.item,.memoRow,.folderRow{position:relative;touch-action:pan-y}
   .swAct{position:absolute;top:0;bottom:0;left:100%;width:0;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#FF3B30;color:#fff;font-size:14px;font-weight:700;white-space:nowrap;border-radius:inherit;cursor:pointer;opacity:1!important}
   .alarm > .swAct,.todo > .swAct,.item > .swAct{margin-left:8px}
   .swAct.full{justify-content:flex-start;padding-left:22px}
@@ -436,7 +474,7 @@
   .born{animation:born .42s cubic-bezier(.2,.8,.3,1.15)}
   @keyframes born{from{opacity:0;transform:translateY(-8px) scale(.97)}to{opacity:1;transform:none}}
   .gone{opacity:0;transform:translateX(28px);margin-top:0!important;margin-bottom:0!important;padding-top:0!important;padding-bottom:0!important;transition:height .28s ease,opacity .2s ease,transform .28s ease,margin .28s ease,padding .28s ease!important}
-  @media (prefers-reduced-motion:reduce){*{transition:none!important}.viewIn,.born{animation:none!important}.dialbox.holding{transform:none}.dialbox.grabbed{animation:none}}
+  @media (prefers-reduced-motion:reduce){*{transition:none!important}.viewIn,.born,.navIn,.navBack,.sheetBack,.sheet,.pickBack,.pick{animation:none!important}.dialbox.holding{transform:none}.dialbox.grabbed{animation:none}}
 
   /* ダークモード（iPhone の「設定」→「画面表示と明るさ」→「ダーク」。夜だけ自動で切り替える設定もある）
      名前のついた色（--kami など）を暗い色に置きかえ、直接書いてある色だけ、ここで上書きする。
@@ -457,7 +495,7 @@
     input[type=text],input[type=time],input[type=date],input[type=search],#cardElement{background:#1C1A25}
     .warn,.todo .td.soon,.calTbl td.ce .it.late,.fcStreak{color:#F0875A}
     #deleteAccountBtn{color:#F0875A;border-color:#F0875A}
-    .tool:active,.todoAdd:active,.worm[aria-pressed="true"],.mcBtn:active,.memoRow:active{background:#2E2A40}
+    .tool:active,.todoAdd:active,.worm[aria-pressed="true"],.mcBtn:active,.memoRow:active,.folderRow:active{background:#2E2A40}
     .calTbl tr.today{background:#2A2640}
     .calTbl tr.focus{background:#33291A}
     .mcWd.sun{background:#B8293B;border-right-color:#B8293B}
@@ -677,14 +715,27 @@
       </div>
 
       <div id="memoView" style="display:none">
+        <div class="memoNav" id="memoNav">
+          <button class="memoUp" id="memoUp"><svg width="13" height="21" viewBox="0 0 13 21" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.5 2L2.5 10.5l8 8.5"/></svg><span data-i18n="memoFolders">フォルダ</span></button>
+          <span class="sp"></span>
+          <button id="memoRename" data-i18n="folderRename">名前を変更</button>
+        </div>
+        <h3 class="memoFolderTitle" id="memoFolderTitle"></h3>
         <div class="memoHead">
           <input type="search" id="memoSearch" placeholder="検索" data-i18n-ph="memoSearchPh">
           <button class="memoNew" id="memoNewBtn" aria-label="新規メモ">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6"/><path d="M17.6 3.4a2 2 0 0 1 2.9 2.9L12 14.8l-3.8 1 1-3.8z"/></svg>
           </button>
         </div>
-        <p class="memoCount" id="memoCount"></p>
-        <div id="memoList"></div>
+        <div id="memoFolderBox">
+          <p class="folderLbl" data-i18n="memoFolders">フォルダ</p>
+          <div class="memoList" id="folderList"></div>
+          <button class="newFolder" id="newFolderBtn"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5A1.5 1.5 0 0 1 4.5 6h4.3l2 2.2h8.7A1.5 1.5 0 0 1 21 9.7v8.8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z"/></svg><span data-i18n="folderNew">新規フォルダ</span></button>
+        </div>
+        <div id="memoListBox">
+          <p class="memoCount" id="memoCount"></p>
+          <div id="memoList"></div>
+        </div>
       </div>
 
       <div id="todoAddBox">
@@ -859,6 +910,7 @@
   <div class="memoBar">
     <button class="memoBack" id="memoBack"><svg width="13" height="21" viewBox="0 0 13 21" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.5 2L2.5 10.5l8 8.5"/></svg><span data-i18n="memoBack">メモ</span></button>
     <span class="sp"></span>
+    <button id="memoMove" aria-label="フォルダへ移動" style="display:flex;align-items:center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5A1.5 1.5 0 0 1 4.5 6h4.3l2 2.2h8.7A1.5 1.5 0 0 1 21 9.7v8.8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z"/></svg></button>
     <button class="memoDel" id="memoDel" data-i18n="memoDel">削除</button>
     <button id="memoDone" data-i18n="memoDone">完了</button>
   </div>
@@ -868,6 +920,22 @@
       <textarea class="memoTitle" id="memoTitle" rows="1" enterkeyhint="enter"></textarea>
       <textarea class="memoBody" id="memoBody" rows="1"></textarea>
     </div>
+  </div>
+</div>
+<div class="sheetBack" id="nameSheet" style="display:none" role="dialog" aria-modal="true">
+  <div class="sheet">
+    <b id="nameSheetTtl"></b>
+    <p class="sub" data-i18n="folderNameSub">このフォルダの名前を入力してください</p>
+    <input type="text" id="nameSheetInput" maxlength="30" placeholder="名前" data-i18n-ph="folderNamePh">
+    <p class="warn" id="nameSheetWarn"></p>
+    <div class="sheetBtns"><button id="nameSheetCancel" data-i18n="sheetCancel">キャンセル</button><button class="main" id="nameSheetOk" data-i18n="sheetSave">保存</button></div>
+  </div>
+</div>
+<div class="pickBack" id="folderPick" style="display:none" role="dialog" aria-modal="true">
+  <div class="pick">
+    <b data-i18n="folderMoveTtl">フォルダへ移動</b>
+    <div class="memoList" id="folderPickList"></div>
+    <button class="pickCancel" id="folderPickCancel" data-i18n="sheetCancel">キャンセル</button>
   </div>
 </div>
 
@@ -1070,6 +1138,11 @@
       memoBack: "メモ", memoDone: "完了",
       memoDel: "削除", memoDelAgain: "もう一度押すと削除",
       quickMemoAria: "メモを書く",
+      memoFolders: "フォルダ", folderAll: "すべてのメモ", folderNone: "メモ",
+      folderNew: "新規フォルダ", folderRename: "名前を変更", folderRenameTtl: "フォルダ名を変更",
+      folderNameSub: "このフォルダの名前を入力してください", folderNamePh: "名前",
+      folderDup: "その名前はもう使われています", sheetCancel: "キャンセル", sheetSave: "保存",
+      folderMoveTtl: "フォルダへ移動", memoMoveAria: "フォルダへ移動",
       swipeDel: "削除",
       memoLongFmt: (y,m,d,hm) => `${y}年${m}月${d}日 ${hm}`,
       alarmTitle: "目覚まし",
@@ -1287,6 +1360,11 @@
       memoBack: "Notes", memoDone: "Done",
       memoDel: "Delete", memoDelAgain: "Tap again to delete",
       quickMemoAria: "Write a note",
+      memoFolders: "Folders", folderAll: "All Notes", folderNone: "Notes",
+      folderNew: "New Folder", folderRename: "Rename", folderRenameTtl: "Rename Folder",
+      folderNameSub: "Enter a name for this folder.", folderNamePh: "Name",
+      folderDup: "That name is already taken.", sheetCancel: "Cancel", sheetSave: "Save",
+      folderMoveTtl: "Move to Folder", memoMoveAria: "Move to folder",
       swipeDel: "Delete",
       memoLongFmt: (y,m,d,hm) => `${m}/${d}/${y} ${hm}`,
       alarmTitle: "Alarm",
@@ -2275,14 +2353,21 @@
   })();
 
   // ── メモ（iPhone のメモのように、なんでも書いておける） ──────────────
-  // localStorage の "memo"。1件は { id, title, body, created, updated }（時刻はミリ秒）。
+  // localStorage の "memo"。1件は { id, title, body, created, updated, folder?, plain? }（時刻はミリ秒）。
+  // フォルダも同じ並びに { id, kind: "folder", name, created, updated } として入れる
+  // （サインイン中の同期は "memo" をまるごと送るので、フォルダもいっしょに送られ、id ごとに新しいほうが残る）。
   // 書いたそばから少し待って保存する。中身が空のまま閉じたメモは残さない。
   // サインイン中は、ほかの記録と一緒にサーバーへ送る（SYNC_KEYS）
   const mstore = {
     load(){ try{ const a = JSON.parse(localStorage.getItem("memo") || "[]"); return Array.isArray(a) ? a : []; }catch(e){ return []; } },
-    save(v){ try{ localStorage.setItem("memo", JSON.stringify(v)); }catch(e){} }
+    save(v){ try{ localStorage.setItem("memo", JSON.stringify(v.concat(memoFolders))); }catch(e){} }
   };
   let memos = mstore.load();
+  let memoFolders = memos.filter(x => x && x.kind === "folder");
+  memos = memos.filter(x => x && x.kind !== "folder");
+  // 一覧で見ているところ（"folders" = フォルダの画面、"all" = すべて、"none" = フォルダに入れていないメモ、ほかはフォルダの id）
+  let memoNav = (() => { try{ return localStorage.getItem("memoNav") || "folders"; }catch(e){ return "folders"; } })();
+  if(!["folders", "all", "none"].includes(memoNav) && !memoFolders.some(f => f.id === memoNav)) memoNav = "folders";
   let memoId = null;      // 開いているメモ
   let memoTimer = 0;
   let memoDelTimer = 0;
@@ -2300,11 +2385,39 @@
     if(dayDiff(ds) === -1) return T.yesterdayLabel;
     return d.getFullYear() === new Date().getFullYear() ? `${d.getMonth()+1}/${d.getDate()}` : `${d.getFullYear()}/${d.getMonth()+1}/${d.getDate()}`;
   }
+  const folderOf = x => x.folder && memoFolders.some(f => f.id === x.folder) ? x.folder : null;
+  const folderName = id => id === "all" ? T.folderAll : id === "none" || !id ? T.folderNone
+    : ((memoFolders.find(f => f.id === id) || {}).name || T.folderNone);
+  function inNav(x, nav){
+    if(nav === "folders" || nav === "all") return true;
+    if(nav === "none") return !folderOf(x);
+    return folderOf(x) === nav;
+  }
+  const isUserFolder = id => memoFolders.some(f => f.id === id);
+  function folderRowHtml(id, name, n){
+    return `<button type="button" class="folderRow" data-fid="${esc(id)}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5A1.5 1.5 0 0 1 4.5 6h4.3l2 2.2h8.7A1.5 1.5 0 0 1 21 9.7v8.8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z"/></svg><b>${esc(name)}</b><i>${n}</i><span class="chev">›</span></button>`;
+  }
   function renderMemos(){
     const q = $("memoSearch").value.trim().toLowerCase();
-    const list = memos.slice().sort((a, b) => (b.updated || 0) - (a.updated || 0))
+    const top = memoNav === "folders";
+    $("memoNav").style.display = top ? "none" : "";
+    $("memoFolderTitle").style.display = top ? "none" : "";
+    $("memoFolderTitle").textContent = folderName(memoNav);
+    $("memoRename").style.display = isUserFolder(memoNav) ? "" : "none";
+    $("memoFolderBox").style.display = top && !q ? "" : "none";
+    $("memoListBox").style.display = top && !q ? "none" : "";
+    if(top && !q){
+      const fs = memoFolders.slice().sort((a, b) => (a.created || 0) - (b.created || 0));
+      $("folderList").innerHTML = folderRowHtml("all", T.folderAll, memos.length)
+        + folderRowHtml("none", T.folderNone, memos.filter(x => !folderOf(x)).length)
+        + fs.map(f => folderRowHtml(f.id, f.name, memos.filter(x => folderOf(x) === f.id).length)).join("");
+      $("folderList").querySelectorAll("[data-fid]").forEach(b => b.onclick = () => goMemoNav(b.dataset.fid));
+      return;
+    }
+    const inHere = memos.filter(x => inNav(x, memoNav));
+    const list = inHere.slice().sort((a, b) => (b.updated || 0) - (a.updated || 0))
       .filter(x => !q || (String(x.title || "") + "\n" + String(x.body || "")).toLowerCase().includes(q));
-    $("memoCount").textContent = T.memoCountFmt(memos.length);
+    $("memoCount").textContent = T.memoCountFmt(inHere.length);
     $("memoList").className = list.length ? "memoList" : "";
     $("memoList").innerHTML = list.length
       ? list.map(x => {
@@ -2313,6 +2426,85 @@
         }).join("")
       : `<p class="todoEmpty">${q ? T.memoNoHit : T.memoEmpty}</p>`;
     $("memoList").querySelectorAll("[data-memo]").forEach(b => b.onclick = () => openMemo(b.dataset.memo));
+  }
+  // フォルダへ入る・フォルダの画面へ戻る（右から入って、戻るときは左から）
+  function goMemoNav(nav){
+    const back = nav === "folders";
+    memoNav = nav;
+    try{ localStorage.setItem("memoNav", nav); }catch(e){}
+    $("memoSearch").value = "";
+    renderMemos();
+    const v = $("memoView");
+    if(reduceMotion()) return;
+    v.classList.remove("navIn", "navBack");
+    void v.offsetWidth;
+    v.classList.add(back ? "navBack" : "navIn");
+    v.addEventListener("animationend", () => v.classList.remove("navIn", "navBack"), { once: true });
+  }
+  $("memoUp").onclick = () => goMemoNav("folders");
+  // フォルダの中で右へはらうと、フォルダの画面へ戻る（行を開いているときはのぞく）
+  (() => {
+    let sx = 0, sy = 0, on = false;
+    const v = $("memoView");
+    v.addEventListener("touchstart", e => {
+      const t = e.touches[0], r = e.target.closest && e.target.closest(".memoRow, .folderRow");
+      on = memoNav !== "folders" && e.touches.length === 1 && !(r && r._swX);
+      sx = t.clientX; sy = t.clientY;
+    }, { passive: true });
+    v.addEventListener("touchend", e => {
+      if(!on) return;
+      on = false;
+      const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy;
+      if(dx > 70 && Math.abs(dy) < dx * 0.5) goMemoNav("folders");
+    }, { passive: true });
+  })();
+  // 名前を入れる窓。done(name) は、決めたときだけ呼ぶ
+  function askName(title, init, done){
+    const box = $("nameSheet"), inp = $("nameSheetInput");
+    $("nameSheetTtl").textContent = title;
+    $("nameSheetWarn").textContent = "";
+    inp.value = init || "";
+    box.style.display = "flex";
+    inp.focus();
+    const close = () => { box.style.display = "none"; inp.blur(); };
+    const ok = () => {
+      const name = inp.value.trim();
+      if(!name){ inp.focus(); return; }
+      const err = done(name);
+      if(err){ $("nameSheetWarn").textContent = err; return; }
+      close();
+    };
+    $("nameSheetOk").onclick = ok;
+    $("nameSheetCancel").onclick = close;
+    // 日本語の変換を決める Enter では閉じない
+    inp.onkeydown = e => { if(e.key === "Enter" && !e.isComposing && e.keyCode !== 229){ e.preventDefault(); ok(); } };
+  }
+  const nameTaken = (name, except) => memoFolders.some(f => f.id !== except && f.name === name)
+    || name === T.folderAll || name === T.folderNone;
+  $("newFolderBtn").onclick = () => askName(T.folderNew, "", name => {
+    if(nameTaken(name)) return T.folderDup;
+    const now = Date.now();
+    memoFolders.push({ id: "f" + now.toString(36) + Math.random().toString(36).slice(2,6), kind: "folder", name, created: now, updated: now });
+    mstore.save(memos);
+    renderMemos();
+    buzz();
+  });
+  $("memoRename").onclick = () => {
+    const f = memoFolders.find(x => x.id === memoNav);
+    if(!f) return;
+    askName(T.folderRenameTtl, f.name, name => {
+      if(nameTaken(name, f.id)) return T.folderDup;
+      f.name = name; f.updated = Date.now();
+      mstore.save(memos);
+      renderMemos();
+    });
+  };
+  // フォルダを消す。中のメモは消さずに「メモ」（フォルダなし）へ戻す
+  function dropFolder(id){
+    memoFolders = memoFolders.filter(f => f.id !== id);
+    memos.forEach(x => { if(x.folder === id){ delete x.folder; } });
+    mstore.save(memos);
+    renderMemos();
   }
   // ── メモの画面の動き ──
   // 位置は「右にどれだけ出ているか」（0 = 開いている、1 = 画面の外）。うしろの画面は少し左へずれて暗くなる
@@ -2353,11 +2545,12 @@
     clearTimeout(memoTimer);
     memoTimer = setTimeout(saveMemo, 300);
   }
-  function openMemo(id){
+  function openMemo(id, folder){
     let x = id && memos.find(m => m.id === id);
     if(!x){
       const now = Date.now();
       x = { id: "m" + now.toString(36) + Math.random().toString(36).slice(2,6), title: "", body: "", created: now, updated: now };
+      if(folder && isUserFolder(folder)) x.folder = folder;
       memos.push(x);
     }
     memoId = x.id;
@@ -2366,7 +2559,7 @@
     memoEd.classList.toggle("plain", plain);
     mTitle.value = plain ? "" : (x.title || "");
     mBody.value = x.body || "";
-    $("memoWhen").textContent = memoTime(x.updated, true);
+    showMemoWhen(x);
     disarmMemoDel();
     memoEd.style.display = "flex";
     document.body.classList.add("memoOpen");
@@ -2377,6 +2570,10 @@
     else{ placeEd(1, 0); void memoEd.offsetWidth; placeEd(0, 500); }
     if(!id) (plain ? mBody : mTitle).focus({ preventScroll: true });
   }
+  function showMemoWhen(x){
+    const f = folderOf(x);
+    $("memoWhen").textContent = memoTime(x.updated, true) + (f ? " ・ " + folderName(f) : "");
+  }
   function saveMemo(){
     clearTimeout(memoTimer);
     const x = memos.find(m => m.id === memoId);
@@ -2385,7 +2582,7 @@
     if(title === (x.title || "") && body === (x.body || "") && plain === !!x.plain) return;
     x.title = title; x.body = body; x.updated = Date.now();
     if(plain) x.plain = true; else delete x.plain;
-    $("memoWhen").textContent = memoTime(x.updated, true);
+    showMemoWhen(x);
     mstore.save(memos);
   }
   // ms: 閉じる動きの長さ（指で引いて離したときは、指の速さに合わせる）
@@ -2487,9 +2684,40 @@
     $("memoDel").textContent = T.memoDel;
   }
   $("memoNewBtn").setAttribute("aria-label", T.memoNewAria);
-  $("memoNewBtn").onclick = () => openMemo(null);
+  $("memoNewBtn").onclick = () => openMemo(null, memoNav);
   $("quickMemo").setAttribute("aria-label", T.quickMemoAria);
-  $("quickMemo").onclick = () => { buzz(); openMemo(null); };
+  // 右下のボタン：メモの一覧でフォルダを見ているときは、そのフォルダに書く
+  $("quickMemo").onclick = () => {
+    buzz();
+    const here = $("page-todo").classList.contains("active") && $("memoView").style.display !== "none";
+    openMemo(null, here ? memoNav : null);
+  };
+  // メモをほかのフォルダへ移す
+  $("memoMove").setAttribute("aria-label", T.memoMoveAria);
+  $("memoMove").onclick = () => {
+    const x = memos.find(m => m.id === memoId);
+    if(!x) return;
+    if(document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    const cur = folderOf(x) || "none";
+    const fs = memoFolders.slice().sort((a, b) => (a.created || 0) - (b.created || 0));
+    $("folderPickList").innerHTML = [["none", T.folderNone]].concat(fs.map(f => [f.id, f.name])).map(([id, name]) =>
+      `<button type="button" class="folderRow ${id === cur ? "cur" : ""}" data-pick="${esc(id)}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5A1.5 1.5 0 0 1 4.5 6h4.3l2 2.2h8.7A1.5 1.5 0 0 1 21 9.7v8.8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z"/></svg><b>${esc(name)}</b>${id === cur ? '<span class="chev" style="color:var(--hari)">✓</span>' : ""}</button>`).join("");
+    const box = $("folderPick");
+    box.style.display = "flex";
+    const close = () => { box.style.display = "none"; };
+    $("folderPickCancel").onclick = close;
+    box.onclick = e => { if(e.target === box) close(); };
+    $("folderPickList").querySelectorAll("[data-pick]").forEach(b => b.onclick = () => {
+      const id = b.dataset.pick;
+      if(id === "none") delete x.folder; else x.folder = id;
+      x.updated = Date.now();
+      mstore.save(memos);
+      showMemoWhen(x);
+      renderMemos();
+      buzz();
+      close();
+    });
+  };
   $("memoSearch").oninput = renderMemos;
   // タイトル（1行目）で改行したら、そこから後ろを本文へ送って、本文の頭から書けるようにする
   // （日本語の変換を決める改行は、ここには来ない）
@@ -2551,12 +2779,12 @@
   // 少し引くと右に「削除」が出て、押すと消える。半分より大きく引き切って離すと、そのまま消える。
   // 開いている行のほかを触ると、まず閉じる
   (() => {
-    const ROWS = ".alarm, .todo, .item, .memoRow";
+    const ROWS = ".alarm, .todo, .item, .memoRow, .folderRow";
     const BTN = 84;               // 「削除」のはば
     const EASE = "cubic-bezier(.32,.72,0,1)";
     let row = null, act = null, sx = 0, sy = 0, base = 0, x = 0, decided = false, horiz = false, full = false;
     let trail = [], openRow = null, swallowUntil = 0;
-    const gapOf = r => r.classList.contains("memoRow") ? 0 : 8;
+    const gapOf = r => r.classList.contains("memoRow") || r.classList.contains("folderRow") ? 0 : 8;
     function place(r, nx, ms){
       const a = r._swAct;
       const tr = ms ? `${ms}ms ${EASE}` : "";
@@ -2601,7 +2829,9 @@
     }
     function dropData(r){
       let b;
-      if(r.classList.contains("memoRow")){
+      if(r.classList.contains("folderRow")){
+        dropFolder(r.dataset.fid);
+      }else if(r.classList.contains("memoRow")){
         memos = memos.filter(m => m.id !== r.dataset.memo);
         mstore.save(memos);
         renderMemos();
@@ -2649,6 +2879,7 @@
       const t = e.touches[0];
       const r = e.target.closest && e.target.closest(ROWS);
       if(!r || (r._swAct && r._swAct.contains(e.target))) return;
+      if(r.classList.contains("folderRow") && !isUserFolder(r.dataset.fid)) return;
       row = r; sx = t.clientX; sy = t.clientY;
       base = r._swX || 0; x = base;
       decided = false; horiz = false; full = false;
@@ -2699,7 +2930,7 @@
         closeRow(r, 380);
       }
     }
-    ["alarmList", "todoDated", "todoSomeday", "calScroll", "calDay", "memoList", "list"].forEach(id => {
+    ["alarmList", "todoDated", "todoSomeday", "calScroll", "calDay", "memoList", "folderList", "list"].forEach(id => {
       const box = $(id);
       if(!box) return;
       box.addEventListener("touchstart", onStart, { passive: true });
