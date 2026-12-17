@@ -777,6 +777,7 @@
       footBest: d => `いちばん長い集中 ${d}`,
       footSep: " ／ ",
       caughtNoteStats: (d, y) => `今日は ${d} 集中して、¥${y.toLocaleString()} 守りました。`,
+      leftNoteStats: d => `それでも ${d} 集中できました。`,
       noteSep: "",
       snappedState: "糸が切れました",
       lostBig: name => `${name} を 失いました`,
@@ -946,6 +947,7 @@
       footBest: d => `Longest focus: ${d}`,
       footSep: " / ",
       caughtNoteStats: (d, y) => `Today: ${d} focused, ¥${y.toLocaleString()} kept.`,
+      leftNoteStats: d => `You still focused for ${d}.`,
       noteSep: " ",
       snappedState: "Line snapped",
       lostBig: name => `Lost the ${name}`,
@@ -1750,9 +1752,10 @@
     for(const x of focusLog){
       if(!(endOf(x) >= from)) continue;
       const ms = Math.max(0, +x.ms || 0), yen = Math.max(0, +x.yen || 0);
-      // 集中した時間は、釣りあげた回の分だけ数える（1時間 = ¥1,000 なので、守ったお金といつもそろう）。
-      // 糸が切れた回は、切れるまでの時間を入れず、失ったお金にだけ入れる
-      if(x.r === "ok"){ s.ok++; s.ms += ms; s.kept += yen; if(ms > s.best) s.best = ms; }
+      // 集中した時間には、糸が切れた回の、切れるまでの時間も入れる。
+      // そのため守ったお金（1時間 = ¥1,000）とはそろわないが、それでよい（2026-12-17 に本人と決めた）
+      s.ms += ms;
+      if(x.r === "ok"){ s.ok++; s.kept += yen; if(ms > s.best) s.best = ms; }
       else{ s.lost++; s.paid += yen; }
     }
     return s;
@@ -1830,7 +1833,7 @@
     const days = [];
     for(let i = 6; i >= 0; i--){ const d = dayStart(i); days.push({ key: dayKey(d.getTime()), wd: d.getDay(), ms: 0 }); }
     const byKey = new Map(days.map(x => [x.key, x]));
-    for(const x of focusLog){ if(x.r !== "ok") continue; const b = byKey.get(dayKey(endOf(x))); if(b) b.ms += Math.max(0, +x.ms || 0); }
+    for(const x of focusLog){ const b = byKey.get(dayKey(endOf(x))); if(b) b.ms += Math.max(0, +x.ms || 0); }
     const max = Math.max(HOUR, ...days.map(x => x.ms));
     const grow = opt.fromZero && !calm() && !document.hidden;
     [...box.children].forEach((el, i) => {
@@ -2629,7 +2632,7 @@
     cancelCastAnim();
     staging = false;
     const yen = cast.yen, nm = cast.name, sessionId = cast.sessionId;
-    // 集中の記録に残す（失ったお金として数える。画面を離れるまでの長さも残すが、集中した時間には入れない。ためし釣りは残さない）
+    // 集中の記録に残す（画面を離れるまでの長さ。ためし釣りは残さない）
     const focused = Math.max(0, Math.min(Date.now() - cast.startedAt, cast.ms));
     logFocus({ id: sessionId, at: cast.startedAt, ms: focused, h: cast.hours, yen, r: "lost" });
     // 失敗: ここで初めて課金される。ページが閉じられる可能性が高い瞬間なので sendBeacon で送る。
@@ -2645,7 +2648,7 @@
     $("pondSub").textContent = yen ? T.lostSubPaid(yen) : T.lostSubTrial;
     $("castBtn").style.display = "";
     $("pullBtn").style.display = "none";
-    $("fishNote").textContent = T.leftNote;
+    $("fishNote").textContent = T.leftNote + (yen && focused >= 60000 ? T.noteSep + T.leftNoteStats(fmtDur(focused)) : "");
     renderFocus({});
   }
 
