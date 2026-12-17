@@ -57,7 +57,7 @@
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   html{overscroll-behavior-x:none}   /* 画面の端で弾むのは縦だけ（横にはずれないように） */
   body{
-    margin:0;padding:env(safe-area-inset-top) 18px calc(40px + env(safe-area-inset-bottom));
+    margin:0;padding:env(safe-area-inset-top) 18px calc(96px + env(safe-area-inset-bottom));
     background:var(--kami);color:var(--sumi);
     font-family:"Zen Kaku Gothic New",system-ui,sans-serif;
     min-height:100dvh;display:flex;flex-direction:column;align-items:center;
@@ -229,25 +229,36 @@
   .memoRow b{display:block;font-size:14.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .memoRow span{display:block;margin-top:3px;font-size:12px;color:var(--usu);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .memoRow span i{font-style:normal;color:var(--sumi);margin-right:8px;font-variant-numeric:tabular-nums}
-  .memoEd{position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;background:var(--kami);padding:env(safe-area-inset-top) 18px env(safe-area-inset-bottom);box-shadow:-10px 0 30px rgba(20,16,40,.16)}
-  .memoEd.slideIn{animation:edIn .44s cubic-bezier(.32,.72,0,1)}
-  .memoEd.slideOut{animation:edOut .3s cubic-bezier(.4,0,.7,.4) forwards;pointer-events:none}
-  .memoEd.dragging{transition:none}
-  .memoEd.snapBack{transition:transform .3s cubic-bezier(.32,.72,0,1)}
-  @keyframes edIn{from{transform:translateX(100%)}to{transform:translateX(0)}}
-  @keyframes edOut{from{transform:translateX(var(--edX,0px))}to{transform:translateX(100%)}}
-  .memoShade{position:fixed;inset:0;z-index:59;background:rgba(20,16,40,.18);opacity:0;pointer-events:none;transition:opacity .4s ease}
-  .memoShade.on{opacity:1}
-  .memoEd > *{width:100%;max-width:440px;margin-left:auto;margin-right:auto}
-  .memoBar{display:flex;align-items:center;gap:4px;padding:8px 0 4px}
+  /* メモの画面。右から入ってきて、うしろの画面は少し左へずれて暗くなる（iPhone の画面の切りかえと同じ）。
+     位置は JS が transform で決める（指で引いているときも同じ） */
+  .memoEd{position:fixed;left:0;right:0;top:0;bottom:0;z-index:60;display:flex;flex-direction:column;background:var(--kami);padding-top:env(safe-area-inset-top);box-shadow:-10px 0 30px rgba(20,16,40,.16);transform:translateX(100%);will-change:transform}
+  .memoShade{position:fixed;inset:0;z-index:59;background:rgba(20,16,40,.2);opacity:0;pointer-events:none}
+  .memoBar{display:flex;align-items:center;gap:4px;width:100%;max-width:476px;margin:0 auto;padding:8px 18px 4px}
+  .memoBar .sp{flex:1}
+  /* 中身はいつも1点ぶんだけ長くして、短いメモでも上や下で引っぱると弾むようにする */
+  .memoScroll{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior-y:contain}
+  .memoInner{min-height:calc(100% + 1px);width:100%;max-width:476px;margin:0 auto;padding:0 18px calc(48px + env(safe-area-inset-bottom));cursor:text}
+  .memoDate{text-align:center;font-size:11.5px;color:var(--usu);padding:4px 0 12px;cursor:default}
   .memoBar button{border:none;background:none;color:var(--hari);font-family:inherit;font-size:15px;padding:8px 6px;cursor:pointer;touch-action:manipulation}
   .memoBack{display:flex;align-items:center;gap:2px;font-size:16px!important;padding-left:0!important}
   .memoBack svg{flex-shrink:0}
-  .memoWhen{flex:1;text-align:center;font-size:11px;color:var(--usu);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .memoBar .memoDel{color:#C2410C}
   .memoBar .memoDel.armed{font-weight:700}
-  input[type=text].memoTitle{flex:0 0 auto;border:none;background:transparent;padding:6px 2px;font-size:22px;font-weight:700}
-  .memoBody{flex:1;min-height:0;border:none;background:transparent;resize:none;outline:none;color:var(--sumi);font-family:inherit;font-size:16px;line-height:1.75;padding:4px 2px 24px}
+  /* 1行目は大きい太字（タイトル）。何も書かずに改行して消すと、タイトルの形をやめる（.plain） */
+  .memoTitle,.memoBody{display:block;width:100%;margin:0;border:none;background:transparent;resize:none;outline:none;overflow:hidden;color:var(--sumi);font-family:inherit;padding:0 2px}
+  .memoTitle{font-size:23px;font-weight:700;line-height:1.4;height:1.4em}
+  .memoBody{font-size:16px;line-height:1.75;min-height:1.75em}
+  .memoEd.plain .memoTitle{display:none}
+  /* どの画面からでも、すぐにメモを書けるボタン（右下） */
+  .quickMemo{position:fixed;right:calc(16px + env(safe-area-inset-right));bottom:calc(20px + env(safe-area-inset-bottom));z-index:15;width:56px;height:56px;border:none;border-radius:50%;background:var(--hari);color:#fff;display:grid;place-items:center;cursor:pointer;touch-action:manipulation;box-shadow:0 6px 18px rgba(80,60,180,.32),0 1px 3px rgba(0,0,0,.12);transition:transform .3s cubic-bezier(.3,.7,.4,1.4),opacity .2s ease}
+  .quickMemo:active{transform:scale(.88);transition-duration:.07s}
+  body.memoOpen .quickMemo{opacity:0;transform:scale(.6);pointer-events:none}
+  /* 行を左へすべらせると、右に「削除」が出る */
+  .alarm,.todo,.item,.memoRow{position:relative;touch-action:pan-y}
+  .swAct{position:absolute;top:0;bottom:0;left:100%;width:0;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#FF3B30;color:#fff;font-size:14px;font-weight:700;white-space:nowrap;border-radius:inherit;cursor:pointer;opacity:1!important}
+  .alarm > .swAct,.todo > .swAct,.item > .swAct{margin-left:8px}
+  .swAct.full{justify-content:flex-start;padding-left:22px}
+  .swClip{overflow-x:clip}
   body.memoOpen{overflow:hidden}
 
   /* 目覚ましと通知 */
@@ -425,7 +436,7 @@
   .born{animation:born .42s cubic-bezier(.2,.8,.3,1.15)}
   @keyframes born{from{opacity:0;transform:translateY(-8px) scale(.97)}to{opacity:1;transform:none}}
   .gone{opacity:0;transform:translateX(28px);margin-top:0!important;margin-bottom:0!important;padding-top:0!important;padding-bottom:0!important;transition:height .28s ease,opacity .2s ease,transform .28s ease,margin .28s ease,padding .28s ease!important}
-  @media (prefers-reduced-motion:reduce){*{transition:none!important}.viewIn,.born,.memoEd.slideIn,.memoEd.slideOut{animation:none!important}.dialbox.holding{transform:none}.dialbox.grabbed{animation:none}}
+  @media (prefers-reduced-motion:reduce){*{transition:none!important}.viewIn,.born{animation:none!important}.dialbox.holding{transform:none}.dialbox.grabbed{animation:none}}
 
   /* ダークモード（iPhone の「設定」→「画面表示と明るさ」→「ダーク」。夜だけ自動で切り替える設定もある）
      名前のついた色（--kami など）を暗い色に置きかえ、直接書いてある色だけ、ここで上書きする。
@@ -444,7 +455,6 @@
     }
     .center .left{background:rgba(127,112,242,.18)}
     input[type=text],input[type=time],input[type=date],input[type=search],#cardElement{background:#1C1A25}
-    input[type=text].memoTitle{background:transparent}
     .warn,.todo .td.soon,.calTbl td.ce .it.late,.fcStreak{color:#F0875A}
     #deleteAccountBtn{color:#F0875A;border-color:#F0875A}
     .tool:active,.todoAdd:active,.worm[aria-pressed="true"],.mcBtn:active,.memoRow:active{background:#2E2A40}
@@ -677,18 +687,6 @@
         <div id="memoList"></div>
       </div>
 
-      <div class="memoShade" id="memoShade"></div>
-      <div class="memoEd" id="memoEd" style="display:none" role="dialog" aria-modal="true">
-        <div class="memoBar">
-          <button class="memoBack" id="memoBack"><svg width="13" height="21" viewBox="0 0 13 21" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.5 2L2.5 10.5l8 8.5"/></svg><span data-i18n="memoBack">メモ</span></button>
-          <span class="memoWhen" id="memoWhen"></span>
-          <button class="memoDel" id="memoDel" data-i18n="memoDel">削除</button>
-          <button id="memoDone" data-i18n="memoDone">完了</button>
-        </div>
-        <input type="text" class="memoTitle" id="memoTitle" maxlength="80" placeholder="タイトル" data-i18n-ph="memoTitlePh">
-        <textarea class="memoBody" id="memoBody" placeholder="メモを書く" data-i18n-ph="memoBodyPh"></textarea>
-      </div>
-
       <div id="todoAddBox">
       <h2 style="margin-top:26px" data-i18n="addNew">あたらしく 足す</h2>
       <div class="form">
@@ -850,6 +848,27 @@
     予定はこの端末に保存されます。<br>
     ほかの人には見えません。
   </footer>
+</div>
+
+<!-- メモの画面と右下のボタンは、ページの外に置く（うしろの画面を動かしても、いっしょに動かないように） -->
+<button class="quickMemo" id="quickMemo" aria-label="メモを書く">
+  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6"/><path d="M17.6 3.4a2 2 0 0 1 2.9 2.9L12 14.8l-3.8 1 1-3.8z"/></svg>
+</button>
+<div class="memoShade" id="memoShade"></div>
+<div class="memoEd" id="memoEd" style="display:none" role="dialog" aria-modal="true">
+  <div class="memoBar">
+    <button class="memoBack" id="memoBack"><svg width="13" height="21" viewBox="0 0 13 21" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.5 2L2.5 10.5l8 8.5"/></svg><span data-i18n="memoBack">メモ</span></button>
+    <span class="sp"></span>
+    <button class="memoDel" id="memoDel" data-i18n="memoDel">削除</button>
+    <button id="memoDone" data-i18n="memoDone">完了</button>
+  </div>
+  <div class="memoScroll" id="memoScroll">
+    <div class="memoInner" id="memoInner">
+      <div class="memoDate" id="memoWhen"></div>
+      <textarea class="memoTitle" id="memoTitle" rows="1" enterkeyhint="enter"></textarea>
+      <textarea class="memoBody" id="memoBody" rows="1"></textarea>
+    </div>
+  </div>
 </div>
 
 <script>
@@ -1044,13 +1063,14 @@
       memoSearchPh: "検索",
       memoNewAria: "新規メモ",
       memoCountFmt: n => `${n}件のメモ`,
-      memoEmpty: "メモはまだありません。右上のボタンから書けます",
+      memoEmpty: "メモはまだありません。右上か右下のボタンから書けます",
       memoNoHit: "見つかりません",
       memoUntitled: "新規メモ",
       memoNoText: "追加テキストなし",
       memoBack: "メモ", memoDone: "完了",
       memoDel: "削除", memoDelAgain: "もう一度押すと削除",
-      memoTitlePh: "タイトル", memoBodyPh: "メモを書く",
+      quickMemoAria: "メモを書く",
+      swipeDel: "削除",
       memoLongFmt: (y,m,d,hm) => `${y}年${m}月${d}日 ${hm}`,
       alarmTitle: "目覚まし",
       alarmSubKit: "マナーモードでも鳴ります。止めるときは、時計アプリのアラームと同じ画面で止めます",
@@ -1260,13 +1280,14 @@
       memoSearchPh: "Search",
       memoNewAria: "New note",
       memoCountFmt: n => `${n} note${n === 1 ? "" : "s"}`,
-      memoEmpty: "No notes yet. Tap the button at the top right to write one.",
+      memoEmpty: "No notes yet. Tap the button at the top or bottom right to write one.",
       memoNoHit: "No results",
       memoUntitled: "New Note",
       memoNoText: "No additional text",
       memoBack: "Notes", memoDone: "Done",
       memoDel: "Delete", memoDelAgain: "Tap again to delete",
-      memoTitlePh: "Title", memoBodyPh: "Write a note",
+      quickMemoAria: "Write a note",
+      swipeDel: "Delete",
       memoLongFmt: (y,m,d,hm) => `${m}/${d}/${y} ${hm}`,
       alarmTitle: "Alarm",
       alarmSubKit: "Rings even in silent mode. Stop it on the same screen as the Clock app's alarms.",
@@ -2269,7 +2290,7 @@
   const textLines = s => String(s || "").split("\n").map(x => x.trim()).filter(Boolean);
   // 一覧に出す1行目（タイトル。なければ本文の1行目）と2行目
   function memoLines(x){
-    const t = String(x.title || "").trim(), b = textLines(x.body);
+    const t = x.plain ? "" : String(x.title || "").trim(), b = textLines(x.body);
     return t ? [t, b[0] || ""] : [b[0] || "", b[1] || ""];
   }
   function memoTime(ts, long){
@@ -2293,6 +2314,45 @@
       : `<p class="todoEmpty">${q ? T.memoNoHit : T.memoEmpty}</p>`;
     $("memoList").querySelectorAll("[data-memo]").forEach(b => b.onclick = () => openMemo(b.dataset.memo));
   }
+  // ── メモの画面の動き ──
+  // 位置は「右にどれだけ出ているか」（0 = 開いている、1 = 画面の外）。うしろの画面は少し左へずれて暗くなる
+  const memoEd = $("memoEd"), memoShade = $("memoShade"), pageWrap = document.querySelector(".wrap");
+  const mTitle = $("memoTitle"), mBody = $("memoBody"), mScroll = $("memoScroll");
+  const SPRING = "cubic-bezier(.32,.72,0,1)";   // iPhone の画面の切りかえに近い、終わりがやわらかい動き
+  let edPos = 1;
+  function placeEd(p, ms){
+    edPos = p;
+    const tr = ms ? `transform ${ms}ms ${SPRING}` : "none";
+    memoEd.style.transition = tr;
+    pageWrap.style.transition = tr;
+    memoShade.style.transition = ms ? `opacity ${ms}ms ${SPRING}` : "none";
+    memoEd.style.transform = `translateX(${(p * 100).toFixed(3)}%)`;
+    pageWrap.style.transform = p >= 1 ? "" : `translateX(${(-(1 - p) * 28).toFixed(3)}vw)`;
+    memoShade.style.opacity = String(1 - p);
+  }
+  const isPlain = () => memoEd.classList.contains("plain");
+  // 書いた分だけ、文字の欄をのばす（中で別にスクロールさせない）
+  function fitArea(el){
+    const st = mScroll.scrollTop;
+    el.style.height = "0px";
+    el.style.height = el.scrollHeight + "px";
+    mScroll.scrollTop = st;
+  }
+  function fitMemo(){ fitArea(mTitle); fitArea(mBody); }
+  // 最後に書き足しているときは、書いているところがキーボードに隠れないようにする
+  function keepCaret(){
+    const el = document.activeElement;
+    if(el !== mBody && el !== mTitle) return;
+    if(el.selectionEnd !== el.value.length) return;
+    const rb = el.getBoundingClientRect(), rs = mScroll.getBoundingClientRect();
+    if(rb.bottom > rs.bottom - 24) mScroll.scrollTop += rb.bottom - (rs.bottom - 24);
+  }
+  function memoChanged(){
+    fitMemo();
+    keepCaret();
+    clearTimeout(memoTimer);
+    memoTimer = setTimeout(saveMemo, 300);
+  }
   function openMemo(id){
     let x = id && memos.find(m => m.id === id);
     if(!x){
@@ -2301,34 +2361,35 @@
       memos.push(x);
     }
     memoId = x.id;
-    $("memoTitle").value = x.title || "";
-    $("memoBody").value = x.body || "";
+    // 前の形（タイトルなしで本文だけ）のメモは、タイトルの形を使わない
+    const plain = !!x.plain || (!String(x.title || "").trim() && !!String(x.body || "").trim());
+    memoEd.classList.toggle("plain", plain);
+    mTitle.value = plain ? "" : (x.title || "");
+    mBody.value = x.body || "";
     $("memoWhen").textContent = memoTime(x.updated, true);
     disarmMemoDel();
-    const ed = $("memoEd");
-    ed.classList.remove("slideOut", "snapBack");
-    ed.style.transform = "";
-    ed.style.display = "flex";
-    if(!reduceMotion()){
-      ed.classList.remove("slideIn");
-      void ed.offsetWidth;          // 同じ動きをもう一度始めるため
-      ed.classList.add("slideIn");
-      $("memoShade").classList.add("on");
-    }
+    memoEd.style.display = "flex";
     document.body.classList.add("memoOpen");
-    if(!id) $("memoTitle").focus();
+    fitVV();
+    fitMemo();
+    mScroll.scrollTop = 0;
+    if(reduceMotion()) placeEd(0, 0);
+    else{ placeEd(1, 0); void memoEd.offsetWidth; placeEd(0, 500); }
+    if(!id) (plain ? mBody : mTitle).focus({ preventScroll: true });
   }
   function saveMemo(){
     clearTimeout(memoTimer);
     const x = memos.find(m => m.id === memoId);
     if(!x) return;
-    const title = $("memoTitle").value, body = $("memoBody").value;
-    if(title === x.title && body === x.body) return;
+    const plain = isPlain(), title = plain ? "" : mTitle.value, body = mBody.value;
+    if(title === (x.title || "") && body === (x.body || "") && plain === !!x.plain) return;
     x.title = title; x.body = body; x.updated = Date.now();
+    if(plain) x.plain = true; else delete x.plain;
     $("memoWhen").textContent = memoTime(x.updated, true);
     mstore.save(memos);
   }
-  function closeMemo(){
+  // ms: 閉じる動きの長さ（指で引いて離したときは、指の速さに合わせる）
+  function closeMemo(ms){
     saveMemo();
     const x = memos.find(m => m.id === memoId);
     if(x && !String(x.title || "").trim() && !String(x.body || "").trim()){
@@ -2337,67 +2398,87 @@
     }
     memoId = null;
     disarmMemoDel();
-    if(document.activeElement) document.activeElement.blur();
+    if(document.activeElement && document.activeElement.blur) document.activeElement.blur();
     renderMemos();
-    const ed = $("memoEd");
     const done = () => {
       if(memoId) return;            // 閉じているあいだに、また開いた
-      ed.style.display = "none";
-      ed.classList.remove("slideIn", "slideOut", "snapBack", "dragging");
-      ed.style.transform = "";
+      memoEd.style.display = "none";
+      memoEd.style.top = ""; memoEd.style.height = "";
       document.body.classList.remove("memoOpen");
+      pageWrap.style.transition = ""; pageWrap.style.transform = "";
+      memoShade.style.transition = ""; memoShade.style.opacity = "";
     };
-    $("memoShade").classList.remove("on");
-    if(reduceMotion() || ed.style.display === "none"){ done(); return; }
-    // 指で引いていたところから、右へすべって消える
-    const m = /translateX\((-?[\d.]+)px\)/.exec(ed.style.transform || "");
-    ed.style.setProperty("--edX", (m ? m[1] : 0) + "px");
-    ed.style.transform = "";
-    ed.classList.remove("slideIn", "snapBack", "dragging");
-    ed.classList.add("slideOut");
-    setTimeout(done, 300);
+    if(reduceMotion() || memoEd.style.display === "none"){ placeEd(1, 0); done(); return; }
+    const t = typeof ms === "number" ? ms : 460;
+    placeEd(1, t);
+    setTimeout(done, t + 30);
   }
-  // 画面の左の端から右へ指で引くと、メモを閉じて一覧に戻る（iPhone の「戻る」と同じ）
+  // キーボードが出ているときは、メモの画面をキーボードの上までにする（書いているところが隠れないように）
+  const vv = window.visualViewport;
+  function fitVV(){
+    if(!vv || !memoId){ memoEd.style.top = ""; memoEd.style.height = ""; return; }
+    const kb = window.innerHeight - vv.height > 80;
+    memoEd.style.top = kb ? vv.offsetTop + "px" : "";
+    memoEd.style.height = kb ? vv.height + "px" : "";
+  }
+  if(vv){ vv.addEventListener("resize", () => { fitVV(); keepCaret(); }); vv.addEventListener("scroll", fitVV); }
+
+  // 指で右へ引くと、メモが指についてきて、離すと一覧に戻る（iPhone の「戻る」と同じ）。
+  // 画面の左の端からでも、メモの上からでもよい。速くはらえば、少しでも戻る。
+  // 引き始めたらキーボードを先に下げる
   (() => {
-    const ed = $("memoEd");
-    let sx = 0, sy = 0, st = 0, dx = 0, on = false, decided = false;
-    ed.addEventListener("touchstart", e => {
+    let sx = 0, sy = 0, t0 = 0, on = false, decided = false, edge = false, w = 1, trail = [];
+    const speed = () => {          // 指の速さ（1ミリ秒あたりの点。右が正）
+      const now = trail[trail.length - 1];
+      let i = trail.length - 1;
+      while(i > 0 && now[1] - trail[i - 1][1] < 90) i--;
+      const old = trail[i];
+      return now[1] - old[1] >= 8 ? (now[0] - old[0]) / (now[1] - old[1]) : 0;   // 短すぎる間は、速さを測らない
+    };
+    memoEd.addEventListener("touchstart", e => {
+      on = false;
+      if(e.touches.length !== 1 || !memoId) return;
       const t = e.touches[0];
-      on = e.touches.length === 1 && t.clientX < 28;
-      decided = false; dx = 0;
-      if(!on) return;
-      sx = t.clientX; sy = t.clientY; st = Date.now();
+      edge = t.clientX < 30;
+      const ta = e.target.closest && e.target.closest("textarea");
+      // 文字を選んでいるときは、文字の上からは始めない（選んだところを指で動かせるように）
+      if(!edge && ta && ta.selectionStart !== ta.selectionEnd) return;
+      on = true; decided = false;
+      sx = t.clientX; sy = t.clientY; t0 = e.timeStamp; w = memoEd.offsetWidth || 1;
+      trail = [[t.clientX, e.timeStamp]];
     }, { passive: true });
-    ed.addEventListener("touchmove", e => {
+    memoEd.addEventListener("touchmove", e => {
       if(!on) return;
-      const t = e.touches[0];
-      const mx = t.clientX - sx, my = t.clientY - sy;
+      const t = e.touches[0], dx = t.clientX - sx, dy = t.clientY - sy;
       if(!decided){
-        if(Math.abs(mx) < 8 && Math.abs(my) < 8) return;
+        // 最初の動きで決める（ここで止めないと、たてのスクロールが始まってしまう）
         decided = true;
-        if(mx <= 0 || Math.abs(my) > Math.abs(mx)){ on = false; return; }
-        ed.classList.remove("slideIn", "snapBack");
-        ed.classList.add("dragging");
-        if(document.activeElement) document.activeElement.blur();
+        const sideways = dx > 0 && dx >= Math.abs(dy) * 1.2;
+        // 文字の上から始めたときは、すぐに動かしたときだけ（長押しで文字を選ぶのとまちがえないように）
+        if(!sideways || (!edge && e.timeStamp - t0 > 350)){ on = false; return; }
+        if(document.activeElement && document.activeElement.blur) document.activeElement.blur();
       }
       e.preventDefault();
-      dx = Math.max(0, mx);
-      ed.style.transform = `translateX(${dx}px)`;
-      $("memoShade").style.opacity = String(Math.max(0, 1 - dx / ed.offsetWidth));
+      placeEd(Math.max(0, dx) / w, 0);
+      trail.push([t.clientX, e.timeStamp]);
+      if(trail.length > 8) trail.shift();
     }, { passive: false });
     const end = () => {
       if(!on || !decided){ on = false; return; }
       on = false;
-      ed.classList.remove("dragging");
-      $("memoShade").style.opacity = "";
-      const fast = dx / Math.max(1, Date.now() - st) > 0.5;
-      if(dx > ed.offsetWidth * 0.35 || (fast && dx > 40)){ closeMemo(); return; }
-      ed.classList.add("snapBack");
-      ed.style.transform = "translateX(0px)";
-      setTimeout(() => { ed.classList.remove("snapBack"); if(memoId) ed.style.transform = ""; }, 320);
+      const x = edPos * w, v = speed();
+      // 指の速さのまま進んだら、どこまで行くかで決める
+      if(x + v * 180 > w * 0.5 || v > 0.5){
+        // 動きはじめの速さが、離したときの指の速さと同じくらいになる長さ
+        const ms = Math.round(Math.min(480, Math.max(180, 2.2 * (w - x) / Math.max(v, 0.5))));
+        closeMemo(ms);
+      }else{
+        const ms = Math.round(Math.min(480, Math.max(200, 2.2 * x / Math.max(-v, 0.5))));
+        placeEd(0, ms);
+      }
     };
-    ed.addEventListener("touchend", end);
-    ed.addEventListener("touchcancel", end);
+    memoEd.addEventListener("touchend", end);
+    memoEd.addEventListener("touchcancel", end);
   })();
   function disarmMemoDel(){
     clearTimeout(memoDelTimer);
@@ -2407,17 +2488,226 @@
   }
   $("memoNewBtn").setAttribute("aria-label", T.memoNewAria);
   $("memoNewBtn").onclick = () => openMemo(null);
+  $("quickMemo").setAttribute("aria-label", T.quickMemoAria);
+  $("quickMemo").onclick = () => { buzz(); openMemo(null); };
   $("memoSearch").oninput = renderMemos;
-  ["memoTitle", "memoBody"].forEach(k => $(k).addEventListener("input", () => {
-    clearTimeout(memoTimer);
-    memoTimer = setTimeout(saveMemo, 300);
-  }));
-  // タイトルで Enter を押したら本文へ（日本語の変換を決める Enter はそのまま）
-  $("memoTitle").addEventListener("keydown", e => {
-    if(e.key === "Enter" && !e.isComposing && e.keyCode !== 229){ e.preventDefault(); $("memoBody").focus(); }
+  // タイトル（1行目）で改行したら、そこから後ろを本文へ送って、本文の頭から書けるようにする
+  // （日本語の変換を決める改行は、ここには来ない）
+  function titleBreak(){
+    const a = mTitle.selectionStart, v = mTitle.value;
+    const after = v.slice(mTitle.selectionEnd);
+    mTitle.value = v.slice(0, a);
+    mBody.value = mBody.value ? after + "\n" + mBody.value : after;
+    mBody.focus({ preventScroll: true });
+    mBody.setSelectionRange(0, 0);
+    memoChanged();
+  }
+  mTitle.addEventListener("beforeinput", e => {
+    if(e.inputType !== "insertLineBreak" && e.inputType !== "insertParagraph") return;
+    e.preventDefault();
+    titleBreak();
   });
-  $("memoBack").onclick = closeMemo;
+  mTitle.addEventListener("input", () => {
+    // 何行も貼りつけたときや、上で止められなかった改行は、ここで本文へ分ける
+    const i = mTitle.value.indexOf("\n");
+    if(i >= 0){
+      const pos = mTitle.selectionEnd, rest = mTitle.value.slice(i + 1);
+      mTitle.value = mTitle.value.slice(0, i);
+      mBody.value = mBody.value ? rest + "\n" + mBody.value : rest;
+      if(pos > i){ mBody.focus({ preventScroll: true }); mBody.setSelectionRange(pos - i - 1, pos - i - 1); }
+    }
+    memoChanged();
+  });
+  mBody.addEventListener("input", memoChanged);
+  // 本文の頭で「消す」を押したとき：タイトルが空ならタイトルの形をやめる。
+  // タイトルがあれば、本文の1行目をタイトルにつなげる（iPhone のメモと同じ）
+  mBody.addEventListener("keydown", e => {
+    if(e.key !== "Backspace" || e.isComposing || e.keyCode === 229) return;
+    if(mBody.selectionStart !== 0 || mBody.selectionEnd !== 0 || isPlain()) return;
+    e.preventDefault();
+    if(!mTitle.value){
+      memoEd.classList.add("plain");
+      memoChanged();
+      return;
+    }
+    const v = mBody.value, nl = v.indexOf("\n"), pos = mTitle.value.length;
+    mTitle.value += nl < 0 ? v : v.slice(0, nl);
+    mBody.value = nl < 0 ? "" : v.slice(nl + 1);
+    mTitle.focus({ preventScroll: true });
+    mTitle.setSelectionRange(pos, pos);
+    memoChanged();
+  });
+  // 文字の下のあいているところを押したら、最後から書けるようにする
+  $("memoInner").addEventListener("click", e => {
+    if(e.target !== $("memoInner")) return;
+    const el = !isPlain() && !mTitle.value && !mBody.value ? mTitle : mBody;
+    el.focus({ preventScroll: true });
+    el.setSelectionRange(el.value.length, el.value.length);
+  });
+  $("memoBack").onclick = () => closeMemo();
   $("memoDone").onclick = () => { saveMemo(); if(document.activeElement) document.activeElement.blur(); };
+
+  // ── 行を左へすべらせて消す（iPhone のメモやアラームと同じ） ──────────────
+  // 少し引くと右に「削除」が出て、押すと消える。半分より大きく引き切って離すと、そのまま消える。
+  // 開いている行のほかを触ると、まず閉じる
+  (() => {
+    const ROWS = ".alarm, .todo, .item, .memoRow";
+    const BTN = 84;               // 「削除」のはば
+    const EASE = "cubic-bezier(.32,.72,0,1)";
+    let row = null, act = null, sx = 0, sy = 0, base = 0, x = 0, decided = false, horiz = false, full = false;
+    let trail = [], openRow = null, swallowUntil = 0;
+    const gapOf = r => r.classList.contains("memoRow") ? 0 : 8;
+    function place(r, nx, ms){
+      const a = r._swAct;
+      const tr = ms ? `${ms}ms ${EASE}` : "";
+      r.style.transition = ms ? `transform ${tr}` : "none";
+      if(a) a.style.transition = ms ? `width ${tr}` : "none";
+      r._swX = nx;
+      r.style.transform = nx ? `translateX(${nx}px)` : "";
+      if(a) a.style.width = Math.max(0, -nx - gapOf(r)) + "px";
+    }
+    function begin(r){
+      if(!r._swAct){
+        const a = document.createElement("div");
+        a.className = "swAct";
+        a.textContent = T.swipeDel;
+        a.addEventListener("click", e => { e.stopPropagation(); e.preventDefault(); removeRow(r); });
+        r.appendChild(a);
+        r._swAct = a;
+      }
+      r.parentElement && r.parentElement.classList.add("swClip");
+    }
+    function finish(r){
+      if(r._swX) return;
+      r.style.transition = ""; r.style.transform = "";
+      if(r._swAct){ r._swAct.remove(); r._swAct = null; }
+      r.parentElement && r.parentElement.classList.remove("swClip");
+    }
+    function closeRow(r, ms){
+      if(!r) return;
+      if(openRow === r) openRow = null;
+      if(!r.isConnected){ return; }
+      place(r, 0, ms == null ? 380 : ms);
+      setTimeout(() => finish(r), (ms == null ? 380 : ms) + 20);
+    }
+    // 消す：赤い「削除」が行いっぱいに広がってから、行をたたむ
+    function removeRow(r){
+      if(openRow === r) openRow = null;
+      buzz();
+      const w = r.offsetWidth;
+      if(r._swAct) r._swAct.classList.add("full");
+      place(r, -w, 260);
+      setTimeout(() => collapseOut(r, () => dropData(r)), 240);
+    }
+    function dropData(r){
+      let b;
+      if(r.classList.contains("memoRow")){
+        memos = memos.filter(m => m.id !== r.dataset.memo);
+        mstore.save(memos);
+        renderMemos();
+      }else if((b = r.querySelector("[data-adel]"))){
+        alarms = alarms.filter(a => a.id !== b.dataset.adel);
+        astore.save(alarms);
+        $("aNote").textContent = "";
+        syncAlarms();
+        renderAlarms();
+      }else if((b = r.querySelector("[data-tdel]"))){
+        todos = todos.filter(t => t.id !== b.dataset.tdel);
+        saveTodos();
+      }else if((b = r.querySelector("[data-del]"))){
+        items.splice(+b.dataset.del, 1);
+        selected = -1;
+        commit();
+      }
+    }
+    const speed = () => {
+      const now = trail[trail.length - 1];
+      let i = trail.length - 1;
+      while(i > 0 && now[1] - trail[i - 1][1] < 90) i--;
+      const old = trail[i];
+      return now[1] - old[1] >= 8 ? (now[0] - old[0]) / (now[1] - old[1]) : 0;   // 短すぎる間は、速さを測らない
+    };
+    // 開いている行のほかを触ったら、まず閉じる（そのときは、押したことにしない）
+    document.addEventListener("touchstart", e => {
+      if(!openRow) return;
+      const t = e.target;
+      if(openRow._swAct && openRow._swAct.contains(t)) return;
+      const r = t.closest && t.closest(ROWS);
+      if(r === openRow) return;           // 同じ行は、下の受け手で動かす
+      closeRow(openRow);
+      swallowUntil = Date.now() + 600;
+    }, { passive: true, capture: true });
+    document.addEventListener("click", e => {
+      if(Date.now() < swallowUntil && !(e.target.closest && e.target.closest(".swAct"))){
+        e.preventDefault(); e.stopPropagation();
+        swallowUntil = 0;
+      }
+    }, true);
+    function onStart(e){
+      row = null;
+      if(e.touches.length !== 1) return;
+      const t = e.touches[0];
+      const r = e.target.closest && e.target.closest(ROWS);
+      if(!r || (r._swAct && r._swAct.contains(e.target))) return;
+      row = r; sx = t.clientX; sy = t.clientY;
+      base = r._swX || 0; x = base;
+      decided = false; horiz = false; full = false;
+      trail = [[t.clientX, e.timeStamp]];
+    }
+    function onMove(e){
+      if(!row) return;
+      const t = e.touches[0], dx = t.clientX - sx, dy = t.clientY - sy;
+      if(!decided){
+        // 最初の動きで決める（ここで止めないと、たてのスクロールが始まってしまう）
+        decided = true;
+        horiz = Math.abs(dx) > Math.abs(dy) && (dx < 0 || base < 0);
+        if(!horiz){
+          if(openRow === row) closeRow(row);
+          row = null; return;
+        }
+        if(openRow && openRow !== row) closeRow(openRow);
+        begin(row);
+      }
+      e.preventDefault();
+      const w = row.offsetWidth;
+      let nx = base + dx;
+      if(nx > 0) nx = 0;
+      if(nx < -w) nx = -w - (-nx - w) * 0.25;      // 行のはばより先は、重くなる
+      x = nx;
+      place(row, x, 0);
+      const f = -x > w * 0.55;
+      if(f !== full){
+        full = f;
+        row._swAct.classList.toggle("full", f);
+        buzz();                                    // ここで離すと消える、の合図
+      }
+      trail.push([t.clientX, e.timeStamp]);
+      if(trail.length > 8) trail.shift();
+    }
+    function onEnd(){
+      const r = row;
+      row = null;
+      if(!r || !horiz) return;
+      swallowUntil = Date.now() + 500;              // すべらせたあとは、行を押したことにしない
+      if(full){ removeRow(r); return; }
+      const v = speed();
+      if(x + v * 150 < -BTN / 2 && v < 0.4){
+        openRow = r;
+        place(r, -BTN, 420);
+        r._swAct && r._swAct.classList.remove("full");
+      }else{
+        closeRow(r, 380);
+      }
+    }
+    ["alarmList", "todoDated", "todoSomeday", "calScroll", "calDay", "memoList", "list"].forEach(id => {
+      const box = $(id);
+      if(!box) return;
+      box.addEventListener("touchstart", onStart, { passive: true });
+      box.addEventListener("touchmove", onMove, { passive: false });
+      box.addEventListener("touchend", onEnd, { passive: true });
+      box.addEventListener("touchcancel", onEnd, { passive: true });
+    });
+  })();
   // 削除はまちがえて押さないよう、2回押したときだけ
   $("memoDel").onclick = () => {
     if(!memoDelTimer){
