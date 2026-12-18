@@ -316,6 +316,7 @@ public class NoticePlugin: CAPPlugin, CAPBridgedPlugin, NotificationHandlerProto
     override public func load() {
         // アプリを開いているあいだに届いた通知も、画面の上に出す
         bridge?.notificationRouter.localNotificationHandler = self
+        NoticePlugin.makeQuietSound()
         #if canImport(AlarmKit)
         if #available(iOS 26.0, *) {
             Task { @MainActor in WakeWatch.start(self) }
@@ -328,6 +329,27 @@ public class NoticePlugin: CAPPlugin, CAPBridgedPlugin, NotificationHandlerProto
     }
 
     public func didReceive(response: UNNotificationResponse) {}
+
+    // 無音の目覚まし用の「音の無い音」を、Library/Sounds に作っておく（1秒の無音。通知の音は、ここに置いたものも使える）
+    static let quietName = "shizuka.wav"
+    static func makeQuietSound() {
+        let fm = FileManager.default
+        guard let lib = fm.urls(for: .libraryDirectory, in: .userDomainMask).first else { return }
+        let dir = lib.appendingPathComponent("Sounds", isDirectory: true)
+        let url = dir.appendingPathComponent(quietName)
+        if fm.fileExists(atPath: url.path) { return }
+        try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        let rate: UInt32 = 8000
+        let size: UInt32 = rate * 2          // 1秒（16ビット・1チャンネル）
+        var b = [UInt8]()
+        func put32(_ v: UInt32) { for i in 0..<4 { b.append(UInt8((v >> UInt32(8 * i)) & 0xff)) } }
+        func put16(_ v: UInt16) { b.append(UInt8(v & 0xff)); b.append(UInt8(v >> 8)) }
+        b += Array("RIFF".utf8); put32(36 + size); b += Array("WAVE".utf8)
+        b += Array("fmt ".utf8); put32(16); put16(1); put16(1); put32(rate); put32(rate * 2); put16(2); put16(16)
+        b += Array("data".utf8); put32(size)
+        b += [UInt8](repeating: 0, count: Int(size))
+        try? Data(b).write(to: url)
+    }
 
     static func num(_ v: JSValue?) -> Int? {
         return (v as? NSNumber)?.intValue
@@ -370,11 +392,14 @@ public class NoticePlugin: CAPPlugin, CAPBridgedPlugin, NotificationHandlerProto
             let c = UNMutableNotificationContent()
             c.title = (o["title"] as? String) ?? ""
             c.body = (o["body"] as? String) ?? ""
-            // 無音の目覚ましは、音を鳴らさずに通知だけ出す
-            c.sound = (o["quiet"] as? Bool) == true ? nil : .default
+            // 無音の目覚ましは、音の無い音（shizuka.wav）を鳴らす。音は出ないが、iPhone の「触覚」の設定どおりに震える
+            c.sound = (o["quiet"] as? Bool) == true
+                ? UNNotificationSound(named: UNNotificationSoundName(NoticePlugin.quietName)) : .default
+            if let th = o["thread"] as? String { c.threadIdentifier = th }   // 同じ目覚ましの通知はまとめる
             var when = DateComponents()
             when.hour = NoticePlugin.num(o["h"])
             when.minute = NoticePlugin.num(o["mi"])
+            when.second = NoticePlugin.num(o["s"]) ?? 0   // 無音の目覚ましは、20秒おきに3回震わせる
             var repeats = true
             if let y = NoticePlugin.num(o["y"]), let mo = NoticePlugin.num(o["mo"]), let d = NoticePlugin.num(o["d"]) {
                 when.year = y

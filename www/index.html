@@ -1281,7 +1281,7 @@
       alarmSyncFail: "iPhone に目覚ましを入れられませんでした。アプリを閉じて開き直してください",
       snoozeAtFmt: hm => `${hm} にもう一度鳴ります`,
       alarmSnooze: "スヌーズ", alarmSnoozing: "スヌーズ中", snoozeOff: "なし",
-      alarmSound: "音", alarmRing: "鳴らす", alarmQuiet: "無音（通知だけ）", alarmQuietLabel: "無音",
+      alarmSound: "音", alarmRing: "鳴らす", alarmQuiet: "無音（振動だけ）", alarmQuietLabel: "無音・振動",
       snoozeMinFmt: m => `${m}分`,
       snoozeLabelFmt: m => `スヌーズ ${m}分`,
       alarmOnce: "1回だけ", alarmEveryday: "毎日", alarmEveryChip: "毎日", alarmWeekdays: "平日", alarmWeekend: "土日",
@@ -1518,7 +1518,7 @@
       alarmSyncFail: "Couldn't set the alarm on this iPhone. Close the app and open it again.",
       snoozeAtFmt: hm => `Rings again at ${hm}`,
       alarmSnooze: "Snooze", alarmSnoozing: "Snoozing", snoozeOff: "Off",
-      alarmSound: "Sound", alarmRing: "Ring", alarmQuiet: "Silent (notification only)", alarmQuietLabel: "Silent",
+      alarmSound: "Sound", alarmRing: "Ring", alarmQuiet: "Silent (vibrate only)", alarmQuietLabel: "Silent, vibrate",
       snoozeMinFmt: m => `${m} min`,
       snoozeLabelFmt: m => `Snooze ${m} min`,
       alarmOnce: "Once", alarmEveryday: "Every day", alarmEveryChip: "Daily", alarmWeekdays: "Weekdays", alarmWeekend: "Weekends",
@@ -3483,11 +3483,16 @@
     for(const a of alarms){
       if(!a.on || (nativeState.alarmKit && !a.quiet)) continue;   // 音ありは「アラーム」で鳴らす（iOS 26 から）
       const title = a.name || T.alarmDefaultName, body = `${pad(a.h)}:${pad(a.mi)}`, quiet = !!a.quiet;
-      if(!a.days.length){
-        if(!a.at) continue;
-        const d = new Date(a.at);
-        out.push({ id: `a_${a.id}`, title, body, quiet, y: d.getFullYear(), mo: d.getMonth()+1, d: d.getDate(), h: a.h, mi: a.mi });
-      }else a.days.forEach(wd => out.push({ id: `a_${a.id}_${wd}`, title, body, quiet, wd: wd + 1, h: a.h, mi: a.mi }));
+      // 無音の目覚ましは、音の無い通知を20秒おきに3回（そのたびに震える）
+      const secs = quiet ? [0, 20, 40] : [0];
+      secs.forEach(s => {
+        const sx = quiet ? `_v${s}` : "", base = { title, body, quiet, s, thread: `a_${a.id}`, h: a.h, mi: a.mi };
+        if(!a.days.length){
+          if(!a.at) return;
+          const d = new Date(a.at);
+          out.push({ ...base, id: `a_${a.id}${sx}`, y: d.getFullYear(), mo: d.getMonth()+1, d: d.getDate() });
+        }else a.days.forEach(wd => out.push({ ...base, id: `a_${a.id}_${wd}${sx}`, wd: wd + 1 }));
+      });
     }
     if(nset.plan){
       items.forEach((it, i) => out.push({ id: `p_${i}`, title: it.name, body: T.noticePlanBody(toHM(it.from), toHM(it.to)),
