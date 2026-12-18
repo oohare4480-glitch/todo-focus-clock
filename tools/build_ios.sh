@@ -505,6 +505,14 @@ struct WakeEndIntent: LiveActivityIntent {
 // スヌーズありの目覚ましのボタン: 本体のボタンでも同じことになる「止める」の側を「スヌーズ」にし、
 // 本当に止めるのは、もう1つのボタン（「止める」）にする。スヌーズは、決めた分だけあとに鳴る1回だけの目覚ましを
 // 入れて行う（覚えておく場所は wakeSnoozes。もとの目覚ましを切ったり消したりしたら、待っているスヌーズも消す）
+// スヌーズを入れるあいだ、アプリを動かしておくための札（終わったら返す）
+final class WakeBg: @unchecked Sendable {
+    var id = UIBackgroundTaskIdentifier.invalid
+    @MainActor func end() {
+        if id != .invalid { UIApplication.shared.endBackgroundTask(id); id = .invalid }
+    }
+}
+
 @available(iOS 26.0, *)
 @MainActor
 enum WakeAlarms {
@@ -572,6 +580,11 @@ enum WakeAlarms {
         // ビルド 34 までに入れた目覚ましは me を持たないので、もとの目覚ましの id で見る
         let key = "wakeEnded." + (me.isEmpty ? parent : me)
         if now - UserDefaults.standard.double(forKey: key) < 30 { return }
+        // アプリを開いたまま本体のボタンを押すと、画面が消えてアプリがすぐに止められ、スヌーズを入れ終わらないことがある。
+        // 入れ終わるまで少しのあいだ動いていられるよう、iPhone に頼んでおく
+        let bg = WakeBg()
+        bg.id = UIApplication.shared.beginBackgroundTask(withName: "wakeSnooze") { MainActor.assumeIsolated { bg.end() } }
+        defer { bg.end() }
         let mins = min(max(minutes, 1), 60)
         let at = Date().addingTimeInterval(TimeInterval(mins * 60))
         let id = UUID()

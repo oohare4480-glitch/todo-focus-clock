@@ -277,7 +277,8 @@
   .wday.every{width:auto;padding:0 11px}
   /* 目覚ましの曜日は「毎日」と7日を1行に並べる（幅が足りなければ、曜日のボタンを少し細くする） */
   #aDays{flex-wrap:nowrap;gap:5px}
-  #aDays .wday:not(.every){flex:1 1 0;width:auto;min-width:0;max-width:34px}
+  #aDays{flex:1 1 auto;min-width:0}
+  #aDays .wday:not(.every){flex:1 1 0;width:auto;min-width:0;max-width:34px;padding:0}
   #aDays .wday.every{flex:0 0 auto}
   .memoList{background:var(--shiro);border-radius:16px;box-shadow:0 1px 3px rgba(42,36,56,.05);overflow:hidden}
   .memoRow{display:block;width:100%;padding:11px 14px;border:none;border-bottom:1px solid var(--kasumi);background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
@@ -1203,7 +1204,7 @@
       alarmSnooze: "スヌーズ", alarmSnoozing: "スヌーズ中", snoozeOff: "なし",
       snoozeMinFmt: m => `${m}分`,
       snoozeLabelFmt: m => `スヌーズ ${m}分`,
-      alarmOnce: "1回だけ", alarmEveryday: "毎日", alarmWeekdays: "平日", alarmWeekend: "土日",
+      alarmOnce: "1回だけ", alarmEveryday: "毎日", alarmEveryChip: "毎日", alarmWeekdays: "平日", alarmWeekend: "土日",
       alarmEmpty: "目覚ましは、まだありません",
       alarmToggleAria: "目覚ましのオン・オフ",
       alarmInFmt: t => `あと ${t}で鳴ります`,
@@ -1430,7 +1431,7 @@
       alarmSnooze: "Snooze", alarmSnoozing: "Snoozing", snoozeOff: "Off",
       snoozeMinFmt: m => `${m} min`,
       snoozeLabelFmt: m => `Snooze ${m} min`,
-      alarmOnce: "Once", alarmEveryday: "Every day", alarmWeekdays: "Weekdays", alarmWeekend: "Weekends",
+      alarmOnce: "Once", alarmEveryday: "Every day", alarmEveryChip: "Daily", alarmWeekdays: "Weekdays", alarmWeekend: "Weekends",
       alarmEmpty: "No alarms yet",
       alarmToggleAria: "Turn alarm on or off",
       alarmInFmt: t => `Rings in ${t}`,
@@ -3064,6 +3065,7 @@
     save(v){ try{ localStorage.setItem("tsuuchi", JSON.stringify(v)); }catch(e){} }
   };
   let alarms = astore.load();
+  const PREV_KEEP = 6 * 3600e3;   // 直す前の目覚ましの番号を、スヌーズのために覚えておく長さ
   let nset = Object.assign({ plan: false, todo: false, todoTime: "08:00" }, nstore.load());
   const nativeState = { notify: "prompt", alarmKit: false, alarm: "none" };
   let aDays = [];
@@ -3233,8 +3235,10 @@
       if(!v || !a){ closeEdit(); return; }
       const [h, mi] = v.split(":").map(Number);
       // 直したら新しい番号にする（iPhone は、消した直後に同じ番号で入れ直すと断ることがあり、鳴らなくなっていた）。
-      // 前の番号の目覚ましと、それのスヌーズは、iPhone の側で消える
-      Object.assign(a, { id: newUuid(), h, mi, days: aDays.slice().sort(), name: $("aName").value.trim().slice(0, 12), snooze: aSnooze, on: true, ended: null });
+      // 前の番号の目覚ましは iPhone の側で消える。前の番号のスヌーズは残す（6時間まで、前の番号を覚えておく）
+      const prevIds = (a.prev || []).filter(p => Date.now() - p.t < PREV_KEEP);
+      prevIds.push({ id: a.id, t: Date.now() });
+      Object.assign(a, { prev: prevIds, id: newUuid(), h, mi, days: aDays.slice().sort(), name: $("aName").value.trim().slice(0, 12), snooze: aSnooze, on: true, ended: null });
       a.at = a.days.length ? null : nextRing(a);
       astore.save(alarms);
       closeEdit();
@@ -3322,6 +3326,8 @@
     const list = alarms.filter(a => a.on).map(a => ({ id: a.id, h: a.h, mi: a.mi, days: a.days, title: a.name || T.alarmDefaultName, snooze: snoozeOf(a) }));
     // 2時間以内に終わった「1回だけ」の目覚まし（鳴っている最中やスヌーズ中なら、iPhone が止めずに残す）
     const soft = alarms.filter(a => !a.on && a.ended && Date.now() - a.ended < 2 * 3600e3).map(a => a.id);
+    // 直す前の番号も渡す（直す前に待っていたスヌーズを、iPhone が消さないように）
+    alarms.forEach(a => (a.prev || []).forEach(p => { if(Date.now() - p.t < PREV_KEEP) soft.push(p.id); }));
     Notice.setAlarms({ items: list, soft, stop: T.alarmStop, snooze: T.alarmSnooze, snoozing: T.alarmSnoozing })
       .then(r => {
         const short = r && typeof r.count === "number" && r.count < list.length;
@@ -3373,7 +3379,7 @@
   }
 
   // 曜日の前に「毎日」（押すと7日ぜんぶ。もう一度押すと外す）
-  $("aDays").innerHTML = `<button type="button" class="wday every" id="aEvery" aria-pressed="false">${T.alarmEveryday}</button>`
+  $("aDays").innerHTML = `<button type="button" class="wday every" id="aEvery" aria-pressed="false">${T.alarmEveryChip}</button>`
     + WDN.map((w, i) => `<button type="button" class="wday" data-ad="${i}" aria-pressed="false">${w}</button>`).join("");
   function showADays(){
     $("aDays").querySelectorAll("[data-ad]").forEach(b => b.setAttribute("aria-pressed", String(aDays.includes(+b.dataset.ad))));
@@ -3451,7 +3457,7 @@
     const now = Date.now();
     const list = snoozeList.filter(s => s.at > now).sort((a, b) => a.at - b.at);
     $("snoozeBox").innerHTML = list.map(s => {
-      const a = alarms.find(x => x.id === s.parent), d = new Date(s.at);
+      const a = alarms.find(x => x.id === s.parent || (x.prev || []).some(p => p.id === s.parent)), d = new Date(s.at);
       return `<div class="snoozeCard">
         <span class="zz" aria-hidden="true">Zz</span>
         <span class="sn"><b>${T.alarmSnoozing} ・ ${esc((a && a.name) || T.alarmDefaultName)}</b>${T.snoozeAtFmt(pad(d.getHours()) + ":" + pad(d.getMinutes()))}</span>
@@ -3853,7 +3859,16 @@
     $("cardElement").innerHTML = "";
     cardElement.mount("#cardElement");
   }
-  function closePayModal(){ $("payModal").style.display = "none"; }
+  // カードの欄（Stripe の枠）に文字を打っている途中で閉じると、iPhone ではキーボードと入力の状態が残り、
+  // しばらくほかのボタンが押せなくなることがあった。閉じる前に欄から離れ、欄も片づけてから隠す
+  function closePayModal(){
+    try{ if(cardElement){ cardElement.blur(); cardElement.destroy(); } }catch(e){}
+    cardElement = null;
+    if(document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
+    $("payModal").style.display = "none";
+    // キーボードが閉じたあと、画面のずれ（押す場所とボタンの位置のずれ）を戻す
+    setTimeout(() => window.scrollTo(window.scrollX, window.scrollY), 350);
+  }
   $("payCancelBtn").onclick = closePayModal;
   $("changeCardBtn").onclick = ()=>{ if(!isFishing()) openPayModal("change"); };
   $("payConfirmBtn").onclick = async ()=>{
