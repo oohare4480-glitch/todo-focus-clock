@@ -273,6 +273,7 @@ public class NoticePlugin: CAPPlugin, CAPBridgedPlugin, NotificationHandlerProto
         CAPPluginMethod(name: "setAlarms", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "snoozes", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "dropSnoozes", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "wakeLog", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "tap", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "lockScroll", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "hideKeyboard", returnType: CAPPluginReturnPromise),
@@ -411,6 +412,16 @@ public class NoticePlugin: CAPPlugin, CAPBridgedPlugin, NotificationHandlerProto
         call.resolve(["count": 0])
     }
 
+    // 目覚ましの記録（不具合を調べるため。ページの「目覚まし」の見出しを5回続けて押すと出る）。ビルド番号もつける
+    @objc func wakeLog(_ call: CAPPluginCall) {
+        let lines = (UserDefaults.standard.array(forKey: "wakeLog") as? [String]) ?? []
+        let build = (Bundle.main.infoDictionary?["CFBundleVersion"] as? String) ?? "?"
+        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "?"
+        var arr = JSArray()
+        for l in lines { arr.append(l) }
+        call.resolve(["build": ver + " (" + build + ")", "lines": arr])
+    }
+
     // 待っているスヌーズの一覧（アプリの目覚ましの欄に「スヌーズ中」と出して、そこから止められるようにする）
     @objc func snoozes(_ call: CAPPluginCall) {
         #if canImport(AlarmKit)
@@ -516,6 +527,27 @@ struct WakeEndIntent: LiveActivityIntent {
 // スヌーズありの目覚ましのボタン: 本体のボタンでも同じことになる「止める」の側を「スヌーズ」にし、
 // 本当に止めるのは、もう1つのボタン（「止める」）にする。スヌーズは、決めた分だけあとに鳴る1回だけの目覚ましを
 // 入れて行う（覚えておく場所は wakeSnoozes。もとの目覚ましを切ったり消したりしたら、待っているスヌーズも消す）
+// 目覚ましの記録（新しいものから60行まで。時刻と、何が起きたか）
+enum WakeLog {
+    static func add(_ text: String) {
+        var a = (UserDefaults.standard.array(forKey: "wakeLog") as? [String]) ?? []
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "MM/dd HH:mm:ss"
+        a.append(f.string(from: Date()) + " " + text)
+        if a.count > 60 { a.removeFirst(a.count - 60) }
+        UserDefaults.standard.set(a, forKey: "wakeLog")
+    }
+    static func short(_ s: String) -> String { return String(s.prefix(4)) }
+    @MainActor static func appState() -> String {
+        switch UIApplication.shared.applicationState {
+        case .active: return "前"
+        case .inactive: return "切りかえ中"
+        default: return "裏"
+        }
+    }
+}
+
 // スヌーズを入れるあいだ、アプリを動かしておくための札（終わったら返す）
 final class WakeBg: @unchecked Sendable {
     var id = UIBackgroundTaskIdentifier.invalid
@@ -590,7 +622,8 @@ enum WakeAlarms {
         // その目覚ましで「止める」を押した直後（止める側で印を付けている）なら、もう鳴らさない。
         // ビルド 34 までに入れた目覚ましは me を持たないので、もとの目覚ましの id で見る
         let key = "wakeEnded." + (me.isEmpty ? parent : me)
-        if now - UserDefaults.standard.double(forKey: key) < 30 { return }
+        WakeLog.add("スヌーズの合図 me=" + WakeLog.short(me) + " もと=" + WakeLog.short(parent) + " アプリ=" + WakeLog.appState())
+        if now - UserDefaults.standard.double(forKey: key) < 30 { WakeLog.add("  止めた直後なので入れない"); return }
         // アプリを開いたまま本体のボタンを押すと、画面が消えてアプリがすぐに止められ、スヌーズを入れ終わらないことがある。
         // 入れ終わるまで少しのあいだ動いていられるよう、iPhone に頼んでおく
         let bg = WakeBg()
@@ -600,18 +633,30 @@ enum WakeAlarms {
         let at = Date().addingTimeInterval(TimeInterval(mins * 60))
         let id = UUID()
         let cfg = config(title: title, snooze: mins, words: words, me: id, parent: parent, schedule: nil, wait: mins * 60)
+        let entry = parent + "|" + String(Int(at.timeIntervalSince1970) + 900)
+        var f0 = snoozes()
+        f0[id.uuidString] = entry
+        saveSnoozes(f0)
         do {
             _ = try await AlarmManager.shared.schedule(id: id, configuration: cfg)
             // 入れているあいだに「止める」が押されていたら、入れたスヌーズを消す
             if Date().timeIntervalSince1970 - UserDefaults.standard.double(forKey: key) < 30 {
                 try? AlarmManager.shared.cancel(id: id)
+                var f = snoozes()
+                f[id.uuidString] = nil
+                saveSnoozes(f)
+                WakeLog.add("  入れている間に止められたので消した")
                 return
             }
             var f = snoozes()
-            f[id.uuidString] = parent + "|" + String(Int(at.timeIntervalSince1970) + 900)
+            f[id.uuidString] = entry
             saveSnoozes(f)
+            WakeLog.add("  スヌーズを入れた id=" + WakeLog.short(id.uuidString) + " " + String(mins) + "分後")
         } catch {
-            print("スヌーズの目覚ましを入れられませんでした:", error)
+            var f = snoozes()
+            f[id.uuidString] = nil
+            saveSnoozes(f)
+            WakeLog.add("  スヌーズを入れられない: " + String(describing: error))
         }
     }
 
@@ -650,12 +695,14 @@ enum WakeAlarms {
             n += 1
         }
         saveSnoozes(f)
+        if n > 0 { WakeLog.add("アプリの「止める」でスヌーズを消した " + String(n) + "件") }
         return n
     }
 
     // 「止める」。鳴っているその目覚ましだけを止める（ほかに待っているスヌーズは消さない。消すのはアプリの「スヌーズ中」から）
     static func end(alarm: String, parent: String) async {
         let now = Date().timeIntervalSince1970
+        WakeLog.add("止めるの合図 id=" + WakeLog.short(alarm) + " アプリ=" + WakeLog.appState())
         UserDefaults.standard.set(now, forKey: "wakeEnded." + alarm)
         UserDefaults.standard.set(now, forKey: "wakeEnded." + parent)   // ビルド 34 までに入れた目覚まし用
         if let u = UUID(uuidString: alarm) { try? AlarmManager.shared.stop(id: u) }
@@ -669,6 +716,7 @@ enum WakeAlarms {
         let m = AlarmManager.shared
         let all = (try? m.alarms) ?? []
         let have = Set(all.map { $0.id })
+        WakeLog.add("合わせ直し（目覚まし " + String(items.count) + "件・iPhone の中 " + String(all.count) + "件） アプリ=" + WakeLog.appState())
         // 鳴っている・スヌーズで待っている目覚まし
         let busy = Set(all.filter { $0.state == .alerting || $0.state == .countdown || $0.state == .paused }.map { $0.id })
         let sigs = (UserDefaults.standard.dictionary(forKey: "wakeAlarmSigs") as? [String: String]) ?? [:]
@@ -678,6 +726,7 @@ enum WakeAlarms {
         }
         // スヌーズで入れた目覚ましは、もとの目覚ましがまだあれば（終わったばかりの「1回だけ」も）残す
         var snz = snoozes()
+        let known = Set(snz.keys)
         let nowS = Int(Date().timeIntervalSince1970)
         var keepSnooze: Set<UUID> = []
         for (k, v) in snz {
@@ -695,7 +744,14 @@ enum WakeAlarms {
         for id in have where want[id] == nil {
             if keepSnooze.contains(id) { continue }
             if soft.contains(id) && busy.contains(id) { continue }
+            // スヌーズの一覧にない、待っているだけの目覚まし（入れたばかりのスヌーズのことがある）は消さない
+            let st = all.first(where: { $0.id == id })?.state
+            if st == .countdown && !known.contains(id.uuidString) {
+                WakeLog.add("合わせ直し: 一覧にないスヌーズを残した id=" + WakeLog.short(id.uuidString))
+                continue
+            }
             try? m.cancel(id: id)
+            WakeLog.add("合わせ直しで消した id=" + WakeLog.short(id.uuidString) + " 状態=" + String(describing: st))
         }
         let week: [Locale.Weekday] = [.sunday, .monday, .tuesday, .wednesday, .thursday, .friday, .saturday]
         var kept: [String: String] = [:]
