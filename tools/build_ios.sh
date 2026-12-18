@@ -276,6 +276,7 @@ public class NoticePlugin: CAPPlugin, CAPBridgedPlugin, NotificationHandlerProto
         CAPPluginMethod(name: "wakeLog", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "wakeNow", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "screenInfo", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "bringFront", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "wakeAct", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "tap", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "lockScroll", returnType: CAPPluginReturnPromise),
@@ -445,6 +446,26 @@ public class NoticePlugin: CAPPlugin, CAPBridgedPlugin, NotificationHandlerProto
             let full = abs(w.width - sc.width) < 2 && abs(w.height - sc.height) < 30
             call.resolve(["full": full, "pad": pad, "w": Double(w.width), "h": Double(w.height),
                           "sw": Double(sc.width), "sh": Double(sc.height)])
+        }
+    }
+
+    // このアプリの窓を、いちばん前に出してもらう（iPad で、釣りの途中にスライドオーバーで重ねたほかのアプリを、
+    // 下のアプリを指で押したときと同じように引っこめられないか、ためすため。効くかどうかは iPad で確かめる）。
+    // 断られたときの理由は、次に呼ばれたときに返す
+    static var frontErr = ""
+    static var frontCount = 0
+    @objc func bringFront(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            guard let scene = self.bridge?.viewController?.view.window?.windowScene else {
+                call.resolve(["ok": false, "err": "窓が見つからない"])
+                return
+            }
+            NoticePlugin.frontCount += 1
+            // 新しい呼び方（activateSceneSession）もあるが、どちらも同じ「いまある窓を前に出す」。確かめずに使える古いほうにする
+            UIApplication.shared.requestSceneSessionActivation(scene.session, userActivity: nil, options: nil) { err in
+                NoticePlugin.frontErr = err.localizedDescription
+            }
+            call.resolve(["ok": true, "err": NoticePlugin.frontErr, "count": NoticePlugin.frontCount])
         }
     }
 

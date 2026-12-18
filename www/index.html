@@ -4586,6 +4586,19 @@
   }
   window.addEventListener("resize", () => { if(cast || staging) checkSplit(); });
   setInterval(() => { if(cast || staging) checkSplit(); }, 2000);
+  // iPad では、釣りのあいだ10秒ごとに、このアプリの窓をいちばん前に出してもらう。スライドオーバーで重ねた
+  // ほかのアプリが、下のアプリを指で押したときと同じように引っこむかをためす（効くかは iPad で確かめる）
+  let frontErr = "";
+  setInterval(async () => {
+    if(!(cast || staging) || !Notice || typeof Notice.bringFront !== "function" || typeof Notice.screenInfo !== "function") return;
+    try{
+      const si = await Notice.screenInfo();
+      if(!si || !si.pad) return;
+      const r = await Notice.bringFront();
+      if(r && r.count === 1) diag("前に出すのをはじめた");
+      if(r && r.err && r.err !== frontErr){ frontErr = r.err; diag("前に出せなかった " + r.err); }
+    }catch(e){ diag("前に出す エラー " + ((e && e.message) || e)); }
+  }, 10000);
   $("castBtn").onclick = async ()=>{
     if(cast || staging) return;
     if(await screenSplit()){ $("fishNote").textContent = T.needFullScreen; diag("画面を分けているので垂らさない"); return; }
