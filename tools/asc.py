@@ -1,6 +1,8 @@
 # To Do集中時計の App Store の掲載（サブタイトル・キーワード・宣伝文・新機能・スクショ）を、App Store Connect の API で入れる。
 #   python tools/asc.py                 … 今の状態を見るだけ（何も変えない）
-#   python tools/asc.py --apply         … appstore/listing/ja.json の文章を、提出準備中の版（1.2）に入れる
+#   python tools/asc.py --apply         … appstore/listing/ja.json と en-US.json の文章を、提出準備中の版に入れる
+#                                         （無ければ VERSION の版を作る。英語のページは名前・サブタイトルも入れる。
+#                                           日本語の名前・サブタイトル・キーワードは本人が決めたもので、ja.json のまま変えない）
 #   python tools/asc.py --shots         … appstore/shots/ のスクショで入れ替える（tools/make_shots.py で作る）
 #   python tools/asc.py --build 12      … 提出準備中の版に、そのビルドを付ける
 #   python tools/asc.py --check         … 審査に出せるか確かめる（下書きの提出に入れてみるだけ。出さない）
@@ -16,6 +18,8 @@ import ios as t
 ROOT = t.ROOT
 APP = t.APP_ID
 LISTING = os.path.join(ROOT, "appstore", "listing", "ja.json")
+LISTING_EN = os.path.join(ROOT, "appstore", "listing", "en-US.json")
+LIVE = ("READY_FOR_SALE", "READY_FOR_DISTRIBUTION", "REMOVED_FROM_SALE", "DEVELOPER_REMOVED_FROM_SALE")
 SHOTS = os.path.join(ROOT, "appstore", "shots")
 # スクショの置き場所（画面の大きさ）。ファイル名の頭で分ける。
 #   iphone69_* … 6.9インチ（1290×2796）  iphone65_* … 6.5インチ（1284×2778。8月からこの枠を使っている）
@@ -49,19 +53,34 @@ def get(path):
     return call("GET", path)
 
 
-def version():
-    """提出準備中の版（まだ審査に出していないもの）"""
+def version(create=False):
+    """提出準備中の版（まだ審査に出していないもの）。create なら、無いときに VERSION の版を作る"""
     vs = get(f"apps/{APP}/appStoreVersions?filter[platform]=IOS&limit=10")["data"]
     open_ = [v for v in vs if v["attributes"]["appStoreState"] in OPEN]
-    if not open_:
+    if open_:
+        return open_[0]
+    busy = [v for v in vs if v["attributes"]["appStoreState"] not in LIVE]
+    if not create or busy:
         raise SystemExit("提出準備中の版がありません（" + ", ".join(f"{v['attributes']['versionString']} {v['attributes']['appStoreState']}" for v in vs) + "）")
-    return open_[0]
+    want = open(os.path.join(ROOT, "VERSION"), encoding="utf-8").read().strip()
+    attrs = {"platform": "IOS", "versionString": want}
+    if vs and vs[0]["attributes"].get("copyright"):
+        attrs["copyright"] = vs[0]["attributes"]["copyright"]   # 前の版と同じ著作権の表示
+    v = call("POST", "appStoreVersions", {"data": {"type": "appStoreVersions", "attributes": attrs,
+             "relationships": {"app": {"data": {"type": "apps", "id": APP}}}}})["data"]
+    print("新しい版を作りました:", want)
+    return v
 
 
 def app_info():
-    """編集できるほうのアプリ情報（公開中のものではなく、次の版用のもの）"""
-    infos = get(f"apps/{APP}/appInfos")["data"]
-    return [i for i in infos if i["attributes"]["state"] not in ("READY_FOR_DISTRIBUTION", "REPLACED_WITH_NEW_INFO")][0]
+    """編集できるほうのアプリ情報（公開中のものではなく、次の版用のもの。版を作った直後は、出てくるまで少し待つ）"""
+    for _ in range(12):
+        infos = get(f"apps/{APP}/appInfos")["data"]
+        open_ = [i for i in infos if i["attributes"]["state"] not in ("READY_FOR_DISTRIBUTION", "REPLACED_WITH_NEW_INFO")]
+        if open_:
+            return open_[0]
+        time.sleep(5)
+    raise SystemExit("書き換えられるアプリ情報がありません")
 
 
 def ja(path):
@@ -76,7 +95,7 @@ def apply():
     for k, limit in (("subtitle", 30), ("keywords", 100), ("promotionalText", 170), ("whatsNew", 4000)):
         if len(tx[k]) > limit:
             raise SystemExit(f"{k} が長すぎます（{len(tx[k])} 文字。{limit} 文字まで）")
-    v = version()
+    v = version(create=True)
     want = open(os.path.join(ROOT, "VERSION"), encoding="utf-8").read().strip()
     if v["attributes"]["versionString"] != want:
         raise SystemExit(f"提出準備中の版は {v['attributes']['versionString']} で、VERSION の {want} と違います")
@@ -92,6 +111,40 @@ def apply():
     il = ja(f"appInfos/{info['id']}/appInfoLocalizations")
     call("PATCH", f"appInfoLocalizations/{il['id']}", {"data": {"type": "appInfoLocalizations", "id": il["id"], "attributes": {"subtitle": tx["subtitle"]}}})
     print("サブタイトル:", tx["subtitle"], f"（{len(tx['subtitle'])} 文字）")
+    if os.path.exists(LISTING_EN):
+        apply_en(v, loc, info, il)
+
+
+def apply_en(v, ja_loc, info, ja_info):
+    """英語（en-US）のページ。サポートとプライバシーポリシーの URL は、日本語のものと同じにする"""
+    tx = json.load(open(LISTING_EN, encoding="utf-8"))
+    for k, limit in (("name", 30), ("subtitle", 30), ("keywords", 100), ("promotionalText", 170), ("description", 4000), ("whatsNew", 4000)):
+        if len(tx[k]) > limit:
+            raise SystemExit(f"英語の {k} が長すぎます（{len(tx[k])} 文字。{limit} 文字まで）")
+    a = {"description": tx["description"], "keywords": tx["keywords"], "promotionalText": tx["promotionalText"],
+         "whatsNew": tx["whatsNew"], "supportUrl": ja_loc["attributes"].get("supportUrl")}
+    have = {l["attributes"]["locale"]: l for l in get(f"appStoreVersions/{v['id']}/appStoreVersionLocalizations")["data"]}
+    if "en-US" in have:
+        call("PATCH", f"appStoreVersionLocalizations/{have['en-US']['id']}",
+             {"data": {"type": "appStoreVersionLocalizations", "id": have["en-US"]["id"], "attributes": a}})
+    else:
+        call("POST", "appStoreVersionLocalizations", {"data": {"type": "appStoreVersionLocalizations",
+             "attributes": {"locale": "en-US", **a},
+             "relationships": {"appStoreVersion": {"data": {"type": "appStoreVersions", "id": v["id"]}}}}})
+    print("英語の説明:", len(tx["description"]), "文字／新機能", len(tx["whatsNew"]), "文字／キーワード", len(tx["keywords"]), "文字")
+    b = {"name": tx["name"], "subtitle": tx["subtitle"], "privacyPolicyUrl": ja_info["attributes"].get("privacyPolicyUrl")}
+    have = {l["attributes"]["locale"]: l for l in get(f"appInfos/{info['id']}/appInfoLocalizations")["data"]}
+    if "en-US" in have:
+        st, d = req("PATCH", f"appInfoLocalizations/{have['en-US']['id']}",
+                    {"data": {"type": "appInfoLocalizations", "id": have["en-US"]["id"], "attributes": b}})
+    else:
+        st, d = req("POST", "appInfoLocalizations", {"data": {"type": "appInfoLocalizations",
+                    "attributes": {"locale": "en-US", **b},
+                    "relationships": {"appInfo": {"data": {"type": "appInfos", "id": info["id"]}}}}})
+    if st >= 300:
+        why = "; ".join(f"{e.get('title', '')} {e.get('detail', '')}".strip() for e in d.get("errors", [d]))
+        raise SystemExit(f"英語の名前を入れられませんでした（{st}）: {why}")
+    print("英語の名前:", tx["name"], "／サブタイトル:", tx["subtitle"])
 
 
 def shots():
@@ -241,7 +294,7 @@ def show():
         print(f"      新機能「{(a.get('whatsNew') or '').replace(chr(10), ' / ')}」 スクショ {n}")
     for i in get(f"apps/{APP}/appInfos")["data"]:
         for l in get(f"appInfos/{i['id']}/appInfoLocalizations")["data"]:
-            print(f"  アプリ情報（{i['attributes']['state']}）{l['attributes']['locale']}: サブタイトル「{l['attributes'].get('subtitle')}」")
+            print(f"  アプリ情報（{i['attributes']['state']}）{l['attributes']['locale']}: 名前「{l['attributes'].get('name')}」 サブタイトル「{l['attributes'].get('subtitle')}」")
     b = get(f"appStoreVersions/{v['id']}/build").get("data")
     print("ビルド:", b["attributes"]["version"] if b else "なし")
     q = urllib.parse.urlencode({"filter[app]": APP, "filter[platform]": "IOS"})
