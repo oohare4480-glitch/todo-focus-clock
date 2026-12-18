@@ -369,7 +369,8 @@ public class NoticePlugin: CAPPlugin, CAPBridgedPlugin, NotificationHandlerProto
             let c = UNMutableNotificationContent()
             c.title = (o["title"] as? String) ?? ""
             c.body = (o["body"] as? String) ?? ""
-            c.sound = .default
+            // 無音の目覚ましは、音を鳴らさずに通知だけ出す
+            c.sound = (o["quiet"] as? Bool) == true ? nil : .default
             var when = DateComponents()
             when.hour = NoticePlugin.num(o["h"])
             when.minute = NoticePlugin.num(o["mi"])

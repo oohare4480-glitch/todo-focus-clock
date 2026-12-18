@@ -687,6 +687,7 @@
         <div class="row"><div class="wdaysPick" id="aDays"></div></div>
         <p class="sub" style="margin:-3px 0 9px" data-i18n="alarmDaysSub">曜日をえらばないと、1回だけ鳴ります</p>
         <div class="row" id="aSnoozeRow"><div class="snoozePick" id="aSnooze"></div></div>
+        <div class="row"><div class="snoozePick" id="aQuiet"></div></div>
         <button class="add" id="aAdd" data-i18n="alarmAdd">目覚ましを足す</button>
         <p class="warn" id="aWarn"></p>
         <p class="aNote" id="aNote"></p>
@@ -1280,6 +1281,7 @@
       alarmSyncFail: "iPhone に目覚ましを入れられませんでした。アプリを閉じて開き直してください",
       snoozeAtFmt: hm => `${hm} にもう一度鳴ります`,
       alarmSnooze: "スヌーズ", alarmSnoozing: "スヌーズ中", snoozeOff: "なし",
+      alarmSound: "音", alarmRing: "鳴らす", alarmQuiet: "無音（通知だけ）", alarmQuietLabel: "無音",
       snoozeMinFmt: m => `${m}分`,
       snoozeLabelFmt: m => `スヌーズ ${m}分`,
       alarmOnce: "1回だけ", alarmEveryday: "毎日", alarmEveryChip: "毎日", alarmWeekdays: "平日", alarmWeekend: "土日",
@@ -1516,6 +1518,7 @@
       alarmSyncFail: "Couldn't set the alarm on this iPhone. Close the app and open it again.",
       snoozeAtFmt: hm => `Rings again at ${hm}`,
       alarmSnooze: "Snooze", alarmSnoozing: "Snoozing", snoozeOff: "Off",
+      alarmSound: "Sound", alarmRing: "Ring", alarmQuiet: "Silent (notification only)", alarmQuietLabel: "Silent",
       snoozeMinFmt: m => `${m} min`,
       snoozeLabelFmt: m => `Snooze ${m} min`,
       alarmOnce: "Once", alarmEveryday: "Every day", alarmEveryChip: "Daily", alarmWeekdays: "Weekdays", alarmWeekend: "Weekends",
@@ -3176,6 +3179,7 @@
   const nativeState = { notify: "prompt", alarmKit: false, alarm: "none" };
   let aDays = [];
   let aSnooze = 9;                  // スヌーズの分（0 ならなし）。iPhone の時計アプリと同じ9分から
+  let aQuiet = false;               // 無音（音を鳴らさず、時刻になったら通知だけ出す。スヌーズはなし）
   const SNOOZE_MIN = [0, 5, 9, 15];
   let bornAlarm = null;             // 足したばかりの目覚まし（出てくる動きを付ける）
   let noticeTimer = 0;
@@ -3220,10 +3224,10 @@
     expireAlarms();
     $("alarmSub").textContent = !Notice ? T.nativeOnly : nativeState.alarmKit ? T.alarmSubKit : T.alarmSubNotify;
     const list = alarms.slice().sort((a, b) => (a.h*60 + a.mi) - (b.h*60 + b.mi));
-    $("aSnoozeRow").style.display = snoozeOn() ? "" : "none";
+    $("aSnoozeRow").style.display = snoozeOn() && !aQuiet ? "" : "none";
     $("alarmList").innerHTML = list.length ? list.map(a => `<div class="alarm ${a.on ? "" : "off"} ${a.id === bornAlarm && !reduceMotion() ? "born" : ""}" data-aid="${esc(a.id)}">
         <span class="at">${pad(a.h)}:${pad(a.mi)}</span>
-        <span class="an"><b>${esc(a.name || T.alarmDefaultName)}</b>${daysLabel(a.days)}${snoozeOf(a) && snoozeOn() ? " ・ " + T.snoozeLabelFmt(snoozeOf(a)) : ""}</span>
+        <span class="an"><b>${esc(a.name || T.alarmDefaultName)}</b>${daysLabel(a.days)}${a.quiet ? " ・ " + T.alarmQuietLabel : snoozeOf(a) && snoozeOn() ? " ・ " + T.snoozeLabelFmt(snoozeOf(a)) : ""}</span>
         <button class="switch" role="switch" aria-checked="${a.on}" data-aon="${esc(a.id)}" aria-label="${T.alarmToggleAria}"></button>
         <button class="x" data-adel="${esc(a.id)}" aria-label="${T.delAria}">×</button>
       </div>`).join("") : `<p class="todoEmpty">${T.alarmEmpty}</p>`;
@@ -3261,15 +3265,15 @@
   let editing = null;
   const editForm = type => ({ alarm: $("aAdd"), plan: $("addBtn"), todo: $("tAdd") })[type].closest(".form");
   function snapForm(type){
-    if(type === "alarm") return { time: $("aTime").value, name: $("aName").value, days: aDays.slice(), snooze: aSnooze };
+    if(type === "alarm") return { time: $("aTime").value, name: $("aName").value, days: aDays.slice(), snooze: aSnooze, quiet: aQuiet };
     if(type === "plan") return { name: $("fName").value, from: $("fFrom").value, to: $("fTo").value, color: pickedColor };
     return { text: $("tName").value, kind: addKind, date: $("tDate").value, dateFrom: $("tFrom").value, dateTo: $("tTo").value,
       yearly: $("tYearly").value, until: $("tUntil").value, weekdays: selectedWdays.slice() };
   }
   function restoreForm(type, v){
     if(type === "alarm"){
-      $("aTime").value = v.time; $("aName").value = v.name; aDays = v.days; aSnooze = v.snooze;
-      showADays(); showSnooze(); $("aWarn").textContent = "";
+      $("aTime").value = v.time; $("aName").value = v.name; aDays = v.days; aSnooze = v.snooze; aQuiet = v.quiet;
+      showADays(); showSnooze(); showQuiet(); $("aWarn").textContent = "";
     }else if(type === "plan"){
       $("fName").value = v.name; $("fFrom").value = v.from; $("fTo").value = v.to; pickedColor = v.color;
       showSwatches(); $("warn").textContent = "";
@@ -3287,7 +3291,8 @@
       if(!a) return;
       $("aTime").value = pad(a.h) + ":" + pad(a.mi); $("aName").value = a.name || "";
       aDays = a.days.slice(); aSnooze = SNOOZE_MIN.reduce((b, m) => Math.abs(m - snoozeOf(a)) < Math.abs(b - snoozeOf(a)) ? m : b);
-      showADays(); showSnooze(); $("aWarn").textContent = ""; $("aNote").textContent = "";
+      aQuiet = !!a.quiet;
+      showADays(); showSnooze(); showQuiet(); $("aWarn").textContent = ""; $("aNote").textContent = "";
       title = T.editAlarm;
     }else if(type === "plan"){
       const it = items[+id];
@@ -3344,7 +3349,7 @@
       // 前の番号の目覚ましは iPhone の側で消える。前の番号のスヌーズは残す（6時間まで、前の番号を覚えておく）
       const prevIds = (a.prev || []).filter(p => Date.now() - p.t < PREV_KEEP);
       prevIds.push({ id: a.id, t: Date.now() });
-      Object.assign(a, { prev: prevIds, id: newUuid(), h, mi, days: aDays.slice().sort(), name: $("aName").value.trim().slice(0, 12), snooze: aSnooze, on: true, ended: null });
+      Object.assign(a, { prev: prevIds, id: newUuid(), h, mi, days: aDays.slice().sort(), name: $("aName").value.trim().slice(0, 12), snooze: aSnooze, quiet: aQuiet, on: true, ended: null });
       a.at = a.days.length ? null : nextRing(a);
       astore.save(alarms);
       closeEdit();
@@ -3418,9 +3423,9 @@
   // 許可を聞き、だめなら理由を、よければ「あと○時間で鳴ります」を出す
   async function alarmAllowed(a){
     $("aWarn").textContent = ""; $("aNote").textContent = "";
-    const ok = await askAlarm();
+    const ok = await (a.quiet ? askNotify() : askAlarm());
     if(!Notice) $("aWarn").textContent = T.nativeOnly;
-    else if(!ok) $("aWarn").textContent = nativeState.alarmKit ? T.alarmDenied : T.noticeDenied;
+    else if(!ok) $("aWarn").textContent = nativeState.alarmKit && !a.quiet ? T.alarmDenied : T.noticeDenied;
     else{ const t = nextRing(a); if(t) toast(T.alarmInFmt(untilText(t))); }
     return ok;
   }
@@ -3449,8 +3454,9 @@
   })();
   function syncAlarms(){
     if(!Notice) return;
-    if(!nativeState.alarmKit){ syncNotices(); return; }   // 通知で代わりに知らせる
-    const list = alarms.filter(a => a.on).map(a => ({ id: a.id, h: a.h, mi: a.mi, days: a.days, title: a.name || T.alarmDefaultName, snooze: snoozeOf(a) }));
+    syncNotices();                                         // 無音の目覚ましは、音なしの通知で知らせる
+    if(!nativeState.alarmKit) return;                      // iOS 26 より前は、すべて通知で代わりに知らせる
+    const list = alarms.filter(a => a.on && !a.quiet).map(a => ({ id: a.id, h: a.h, mi: a.mi, days: a.days, title: a.name || T.alarmDefaultName, snooze: snoozeOf(a) }));
     // 2時間以内に終わった「1回だけ」の目覚まし（鳴っている最中やスヌーズ中なら、iPhone が止めずに残す）
     const soft = alarms.filter(a => !a.on && a.ended && Date.now() - a.ended < 2 * 3600e3).map(a => a.id);
     // 直す前の番号も渡す（直す前に待っていたスヌーズを、iPhone が消さないように）
@@ -3474,16 +3480,14 @@
   }
   function sendNotices(){
     const out = [];
-    if(!nativeState.alarmKit){
-      for(const a of alarms){
-        if(!a.on) continue;
-        const title = a.name || T.alarmDefaultName, body = `${pad(a.h)}:${pad(a.mi)}`;
-        if(!a.days.length){
-          if(!a.at) continue;
-          const d = new Date(a.at);
-          out.push({ id: `a_${a.id}`, title, body, y: d.getFullYear(), mo: d.getMonth()+1, d: d.getDate(), h: a.h, mi: a.mi });
-        }else a.days.forEach(wd => out.push({ id: `a_${a.id}_${wd}`, title, body, wd: wd + 1, h: a.h, mi: a.mi }));
-      }
+    for(const a of alarms){
+      if(!a.on || (nativeState.alarmKit && !a.quiet)) continue;   // 音ありは「アラーム」で鳴らす（iOS 26 から）
+      const title = a.name || T.alarmDefaultName, body = `${pad(a.h)}:${pad(a.mi)}`, quiet = !!a.quiet;
+      if(!a.days.length){
+        if(!a.at) continue;
+        const d = new Date(a.at);
+        out.push({ id: `a_${a.id}`, title, body, quiet, y: d.getFullYear(), mo: d.getMonth()+1, d: d.getDate(), h: a.h, mi: a.mi });
+      }else a.days.forEach(wd => out.push({ id: `a_${a.id}_${wd}`, title, body, quiet, wd: wd + 1, h: a.h, mi: a.mi }));
     }
     if(nset.plan){
       items.forEach((it, i) => out.push({ id: `p_${i}`, title: it.name, body: T.noticePlanBody(toHM(it.from), toHM(it.to)),
@@ -3519,6 +3523,15 @@
   });
   $("aEvery").onclick = () => { aDays = aDays.length === 7 ? [] : [0, 1, 2, 3, 4, 5, 6]; showADays(); };
   const showSnooze = () => $("aSnooze").querySelectorAll(".snz").forEach(x => x.setAttribute("aria-pressed", String(+x.dataset.snz === aSnooze)));
+  // 音：鳴らす／無音。無音のときはスヌーズを出さない（通知だけなので）
+  $("aQuiet").innerHTML = `<span>${T.alarmSound}</span>`
+    + `<button type="button" class="snz" data-q="0">${T.alarmRing}</button><button type="button" class="snz" data-q="1">${T.alarmQuiet}</button>`;
+  function showQuiet(){
+    $("aQuiet").querySelectorAll(".snz").forEach(x => x.setAttribute("aria-pressed", String((x.dataset.q === "1") === aQuiet)));
+    $("aSnoozeRow").style.display = snoozeOn() && !aQuiet ? "" : "none";
+  }
+  $("aQuiet").querySelectorAll(".snz").forEach(b => b.onclick = () => { aQuiet = b.dataset.q === "1"; showQuiet(); buzz(); });
+  showQuiet();
   // スヌーズの分をえらぶ
   $("aSnooze").innerHTML = `<span>${T.alarmSnooze}</span>` + SNOOZE_MIN.map(m =>
     `<button type="button" class="snz" data-snz="${m}" aria-pressed="${m === aSnooze}">${m ? T.snoozeMinFmt(m) : T.snoozeOff}</button>`).join("");
@@ -3531,14 +3544,16 @@
     const v = $("aTime").value;
     if(!v) return;
     const [h, mi] = v.split(":").map(Number);
-    const a = { id: newUuid(), h, mi, days: aDays.slice().sort(), name: $("aName").value.trim().slice(0, 12), on: true, at: null, snooze: aSnooze };
+    const a = { id: newUuid(), h, mi, days: aDays.slice().sort(), name: $("aName").value.trim().slice(0, 12), on: true, at: null, snooze: aSnooze, quiet: aQuiet };
     if(!a.days.length) a.at = nextRing(a);
     alarms.push(a);
     bornAlarm = a.id;
     astore.save(alarms);
     $("aName").value = "";
     aDays = [];
+    aQuiet = false;   // 次に足す目覚ましが、気づかずに無音にならないように（寝過ごさないように）
     showADays();
+    showQuiet();
     renderAlarms();
     await alarmAllowed(a);
     syncAlarms();
@@ -4789,73 +4804,8 @@
     SYNC_KEYS.forEach(k => { out[k] = localStorage.getItem(k); });
     return out;
   }
-  function applySyncData(data, opts){
-    const reload = !opts || opts.reload !== false;
-    SYNC_KEYS.forEach(k => {
-      if(data[k] == null) return;
-      try{ localStorage.setItem(k, data[k]); }catch(e){}
-    });
-    // 予定・やることリスト・釣った魚などはこのスクリプトの起動時にしか読み込まれないため、
-    // 復元後は画面をまるごと再読み込みして、新しいデータで作り直す。
-    if(reload) location.reload();
-  }
   function parseArr(v){
     try{ const a = JSON.parse(v); return Array.isArray(a) ? a : []; }catch(e){ return []; }
-  }
-  // idを持つ配列(やること・マイセット)を、idで重複排除しながら合体する。
-  // 両側に同じidがあれば resolve(ローカル側, サーバー側) の結果を採用する。
-  function mergeById(localArr, serverArr, resolve){
-    const map = new Map();
-    localArr.forEach(x => { if(x && x.id != null) map.set(x.id, x); });
-    serverArr.forEach(x => {
-      if(x == null || x.id == null) return;
-      map.has(x.id) ? map.set(x.id, resolve(map.get(x.id), x)) : map.set(x.id, x);
-    });
-    return Array.from(map.values());
-  }
-  // idを持たない追記オンリーの配列(釣果記録)を合体する。
-  // 前半の共通部分(同期がまだ分かれる前に、両方に既にあった記録)は1回だけにして、
-  // それぞれの端末で新しく増えた分だけをうしろに足す。
-  function mergeAppendOnly(localArr, serverArr){
-    let i = 0;
-    const n = Math.min(localArr.length, serverArr.length);
-    while(i < n && JSON.stringify(localArr[i]) === JSON.stringify(serverArr[i])) i++;
-    return localArr.concat(serverArr.slice(i));
-  }
-  // ローカルとサーバーのSYNC_KEYSデータを合体する。
-  // ichinichi(今日の予定表)だけは重なり禁止の制約があって自動合体できないため、
-  // ここでは含めない(呼び出し側でユーザーに確認して決める)。
-  function mergeSyncData(local, server){
-    const merged = {};
-    merged.tsuriDeviceId = local.tsuriDeviceId;
-    const lAuto = local.myClockSetsAutoDate || "", sAuto = server.myClockSetsAutoDate || "";
-    merged.myClockSetsAutoDate = lAuto > sAuto ? lAuto : sAuto;
-    merged.yarukoto = JSON.stringify(mergeById(
-      parseArr(local.yarukoto), parseArr(server.yarukoto),
-      (a, b) => ({ ...a, ...b, done: !!(a.done || b.done) })
-    ));
-    merged.myClockSets = JSON.stringify(mergeById(
-      parseArr(local.myClockSets), parseArr(server.myClockSets),
-      (a) => a
-    ));
-    merged.tsuri = JSON.stringify(mergeAppendOnly(parseArr(local.tsuri), parseArr(server.tsuri)));
-    // 集中の記録は、釣りの番号(id)で重ならないように合わせ、垂らした順に並べる
-    merged.tsuriLog = JSON.stringify(mergeById(parseArr(local.tsuriLog), parseArr(server.tsuriLog), (a) => a)
-      .sort((a, b) => (a.at || 0) - (b.at || 0)));
-    // メモは、同じメモなら あとで書き直したほうを残す
-    merged.memo = JSON.stringify(mergeById(parseArr(local.memo), parseArr(server.memo),
-      (a, b) => ((b.updated || 0) > (a.updated || 0) ? b : a)));
-    return merged;
-  }
-  async function pushSync(){
-    const accountId = getAccountId();
-    if(!accountId) return;
-    try{
-      await fetch(window.TSURI_API + "/api/sync", {
-        method: "PUT", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ accountId, data: collectSyncData() })
-      });
-    }catch(e){ console.warn("sync push failed", e); }
   }
   async function pullSync(accountId){
     const res = await fetch(window.TSURI_API + "/api/sync?accountId=" + encodeURIComponent(accountId) + "&t=" + Date.now(), { cache: "no-store" });
@@ -4904,8 +4854,10 @@
   }
   // この端末で、前に合わせたときから変わったもの・消したものに時刻を付ける。
   // 前に合わせたことが無ければ（サインインした直後・この版にした直後）、この端末のものはすべて「いま変わった」とする
-  function syncScan(){
-    const base = readJSON("syncBase", null) || {};
+  function syncScan(srv, mS){
+    const rawBase = readJSON("syncBase", null);
+    const first = !rawBase;   // この端末では、まだ一度も合わせていない
+    const base = rawBase || {};
     const now = Date.now();
     const cur = collectSyncData();
     const meta = metaOf(readJSON("syncMeta", null));
@@ -4914,12 +4866,22 @@
       const L = parseArr(cur[k]), B = parseArr(base[k]);
       const lk = syncKeys(L), bk = syncKeys(B);
       const bm = new Map(bk.map((x, i) => [x, JSON.stringify(B[i])]));
+      // はじめて合わせるときは、サーバーと同じもの・ほかの端末で消したものには時刻を付けない
+      const S = first ? parseArr(srv[k]) : [];
+      const sm = new Map(syncKeys(S).map((x, i) => [x, JSON.stringify(S[i])]));
+      const sg = (first && mS.gone[k]) || {};
       const lset = new Set(lk);
       const t = meta.t[k] = meta.t[k] || {};
-      lk.forEach((x, i) => { if(bm.get(x) !== JSON.stringify(L[i])) t[x] = now; });
+      lk.forEach((x, i) => {
+        const s = JSON.stringify(L[i]);
+        if(bm.get(x) === s || (first && (sm.get(x) === s || sg[x]))) return;
+        t[x] = now;
+      });
       bk.forEach(x => { if(!lset.has(x)){ (meta.gone[k] = meta.gone[k] || {})[x] = now; delete t[x]; } });
     });
-    if(cur.ichinichi != null && cur.ichinichi !== base.ichinichi) meta.t.ichinichi = now;
+    // 今日の予定表は、まるごと新しいほう。はじめて合わせる端末は、ほかの端末がもう合わせていれば、そちらに合わせる
+    if(cur.ichinichi != null && cur.ichinichi !== base.ichinichi
+       && !(first && (mS.t.ichinichi || srv.ichinichi === cur.ichinichi))) meta.t.ichinichi = now;
     try{
       localStorage.setItem("syncMeta", stableStr(meta));
       localStorage.setItem("syncBase", JSON.stringify(cur));
@@ -4955,7 +4917,12 @@
       });
       sk.forEach((x, i) => { if(!lset.has(x)) take(x, S[i], tS[x] || 0); });
       if(k === "tsuriLog") res.sort((a, b) => (a.at || 0) - (b.at || 0));
-      const str = JSON.stringify(res);
+      let str = JSON.stringify(res);
+      // 中身が同じで並びだけ違うときは、サーバーの並びにそろえる（2台が自分の並びを送り合い続けないように）
+      if(srv[k] != null && str !== srv[k] && res.length === S.length){
+        const sorted = a => JSON.stringify(a.map(x => JSON.stringify(x)).sort());
+        if(sorted(res) === sorted(S)) str = srv[k];
+      }
       if(str !== JSON.stringify(L)) out[k] = str;
       else if(cur[k] == null && srv[k] != null) out[k] = srv[k];
       meta.t[k] = t;
@@ -4994,7 +4961,8 @@
     if(["memoEd", "nameSheet", "folderPick", "editSheet", "payModal", "wakeOv"].some(shown)) return true;
     const a = document.activeElement;
     if(a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA" || a.tagName === "SELECT" || a.isContentEditable)) return true;
-    return !!document.querySelector(".dialbox.holding, .dialbox.grabbed");
+    // 円を長押し・回している最中（見た目の印 grabbed は回し終えても残るので、印ではなく中の状態で見る）
+    return !!(drag || hold);
   }
   let syncing = false, syncTimer = 0, syncFails = 0, syncNextAt = 0, lastSyncAt = 0;
   function showSyncState(err){
@@ -5023,10 +4991,11 @@
       if(getAccountId() !== accountId) return;            // 待っているあいだにサインアウトした
       if(syncBusy()){ scheduleSync(5000); return; }       // 待っているあいだに書きはじめた
       const srv = (j && j.data) || {};
-      const { cur, meta } = syncScan();
       let srvMeta = null;
       try{ srvMeta = JSON.parse(srv.syncMeta || "null"); }catch(e){}
-      const { out, meta: merged } = syncMerge(cur, srv, meta, metaOf(srvMeta));
+      const mS = metaOf(srvMeta);
+      const { cur, meta } = syncScan(srv, mS);
+      const { out, meta: merged } = syncMerge(cur, srv, meta, mS);
       const keys = SYNC_KEYS.filter(k => k !== "tsuriDeviceId");
       const changed = keys.filter(k => out[k] !== cur[k]);
       changed.forEach(k => { try{ out[k] == null ? localStorage.removeItem(k) : localStorage.setItem(k, out[k]); }catch(e){} });
@@ -5097,31 +5066,23 @@
       localStorage.setItem(ACCOUNT_KEY, accountId);
       $("accountStatus").textContent = T.syncing;
       const serverData = await pullSync(accountId);
-      if(serverData){
-        // やること・釣果記録・マイセットは自動で合体できる(idつき、または追記オンリーのため)。
-        // 今日の予定表(ichinichi)だけは時間の重なりを許さない制約があって自動合体できないので、
-        // 内容が実際に食い違っているときだけユーザーに確認する。
-        const localData = collectSyncData();
-        const merged = mergeSyncData(localData, serverData);
-        const localSchedule = localData.ichinichi;
-        const serverSchedule = serverData.ichinichi;
-        if(localSchedule == null){
-          merged.ichinichi = serverSchedule;
-        }else if(serverSchedule == null || serverSchedule === localSchedule){
-          merged.ichinichi = localSchedule;
+      clearSyncState();
+      // やること・メモ・魚などは、1つずつ合わせる（自動の同期と同じ）。
+      // 今日の予定表だけは時間の重なりを許さないので、中身が食い違っているときだけ、どちらを残すか聞く
+      const localSchedule = localStorage.getItem("ichinichi");
+      const serverSchedule = serverData && serverData.ichinichi;
+      if(localSchedule != null && serverSchedule != null && localSchedule !== serverSchedule){
+        if(window.confirm(T.syncConflictConfirm)){
+          try{ localStorage.setItem("syncMeta", stableStr({ t: { ichinichi: Date.now() }, gone: {} })); }catch(e){}
         }else{
-          merged.ichinichi = window.confirm(T.syncConflictConfirm) ? localSchedule : serverSchedule;
+          try{ localStorage.setItem("ichinichi", serverSchedule); }catch(e){}
+          syncReload(["ichinichi"]);
         }
-        applySyncData(merged, { reload: false });
-        await pushSync(); // 合体した結果をサーバーにも書き戻す
-        location.reload();
-      }else{
-        await pushSync();
-        updateAccountUI();
-        $("accountStatus").textContent = T.syncSuccess;
-        clearSyncState();
-        scheduleSync(1500);
       }
+      updateAccountUI();
+      $("accountStatus").textContent = T.syncSuccess;
+      syncNextAt = 0;
+      await syncNow();
     }catch(e){
       console.warn("apple sign-in failed", e);
       $("accountWarn").textContent = T.syncFail;
@@ -5175,8 +5136,6 @@
 
   updateAccountUI();
   updateFishLockUI();
-  // サインイン中は、30秒おきに最新のデータをサーバーへ送っておく(未サインインなら何もしない)
-  setInterval(pushSync, 30000);
 })();
 </script>
 </body>
