@@ -143,7 +143,7 @@ s = open(path, encoding="utf-8").read()
 old = "window?.rootViewController = CAPBridgeViewController()"
 if s.count(old) != 1 or s.count("import Capacitor\n") != 1:
     sys.exit("SceneDelegate.swift の作りが変わっていて、弾むスクロールを入れられません:\n" + s)
-s = s.replace("import Capacitor\n", "import Capacitor\nimport WebKit\nimport SwiftUI\nimport UserNotifications\n"
+s = s.replace("import Capacitor\n", "import Capacitor\nimport WebKit\nimport SwiftUI\nimport UserNotifications\nimport AVFoundation\n"
               "#if canImport(AlarmKit)\nimport AlarmKit\nimport AppIntents\n#endif\n")
 s = s.replace(old, "window?.rootViewController = BounceViewController()")
 s += """
@@ -274,6 +274,8 @@ public class NoticePlugin: CAPPlugin, CAPBridgedPlugin, NotificationHandlerProto
         CAPPluginMethod(name: "snoozes", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "dropSnoozes", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "wakeLog", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "wakeNow", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "wakeAct", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "tap", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "lockScroll", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "hideKeyboard", returnType: CAPPluginReturnPromise),
@@ -312,6 +314,11 @@ public class NoticePlugin: CAPPlugin, CAPBridgedPlugin, NotificationHandlerProto
     override public func load() {
         // アプリを開いているあいだに届いた通知も、画面の上に出す
         bridge?.notificationRouter.localNotificationHandler = self
+        #if canImport(AlarmKit)
+        if #available(iOS 26.0, *) {
+            Task { @MainActor in WakeWatch.start(self) }
+        }
+        #endif
     }
 
     public func willPresent(notification: UNNotification) -> UNNotificationPresentationOptions {
@@ -420,6 +427,37 @@ public class NoticePlugin: CAPPlugin, CAPBridgedPlugin, NotificationHandlerProto
         var arr = JSArray()
         for l in lines { arr.append(l) }
         call.resolve(["build": ver + " (" + build + ")", "lines": arr])
+    }
+
+    // いま鳴っている目覚まし（アプリを開いているあいだに鳴ったら、ページが「鳴っています」の画面を出す）
+    @objc func wakeNow(_ call: CAPPluginCall) {
+        #if canImport(AlarmKit)
+        if #available(iOS 26.0, *) {
+            Task { @MainActor in
+                WakeWatch.update((try? AlarmManager.shared.alarms) ?? [])
+                call.resolve(["alarms": WakeWatch.list()])
+            }
+            return
+        }
+        #endif
+        call.resolve(["alarms": JSArray()])
+    }
+
+    // 「鳴っています」の画面のボタン。act が "snooze" ならスヌーズ、ほかは止める
+    @objc func wakeAct(_ call: CAPPluginCall) {
+        #if canImport(AlarmKit)
+        if #available(iOS 26.0, *) {
+            let ids = (call.getArray("ids") ?? []).compactMap { $0 as? String }
+            let snooze = call.getString("act") == "snooze"
+            Task { @MainActor in
+                WakeLog.add("アプリの画面で" + (snooze ? "スヌーズ " : "止める ") + String(ids.count) + "件")
+                for id in ids { await WakeWatch.act(id, snooze: snooze) }
+                call.resolve()
+            }
+            return
+        }
+        #endif
+        call.resolve()
     }
 
     // 待っているスヌーズの一覧（アプリの目覚ましの欄に「スヌーズ中」と出して、そこから止められるようにする）
@@ -592,6 +630,7 @@ enum WakeAlarms {
     // wait … スヌーズで入れるとき、鳴るまでの秒（そのあいだ、ロック画面とダイナミックアイランドに残り時間が出る）
     static func config(title: String, snooze: Int, words: WakeWords, me: UUID, parent: String,
                        schedule: Alarm.Schedule?, wait: Int = 0) -> AlarmManager.AlarmConfiguration<WakeMeta> {
+        saveInfo(me: me, parent: parent, title: title, snooze: snooze, words: words)
         let tint = Color(red: 0x7F / 255.0, green: 0x70 / 255.0, blue: 0xF2 / 255.0)
         if snooze > 0 {
             let snoozeButton = AlarmButton(text: text(words.snooze), textColor: .white, systemImageName: "zzz")
@@ -619,6 +658,28 @@ enum WakeAlarms {
         return AlarmManager.AlarmConfiguration<WakeMeta>(countdownDuration: nil, schedule: schedule, attributes: attrs)
     }
 
+    // 目覚ましごとの中身 { id: もとの目覚まし・名前・スヌーズの分・ボタンの文字 }。
+    // アプリを開いているあいだに鳴ったとき、アプリの側でスヌーズや止めるをするために使う
+    static func saveInfo(me: UUID, parent: String, title: String, snooze: Int, words: WakeWords) {
+        var d = (UserDefaults.standard.dictionary(forKey: "wakeInfo") as? [String: [String: Any]]) ?? [:]
+        d[me.uuidString] = ["parent": parent, "title": title, "snooze": snooze,
+                            "stop": words.stop, "snz": words.snooze, "snzing": words.snoozing]
+        UserDefaults.standard.set(d, forKey: "wakeInfo")
+    }
+    static func info(_ id: String) -> [String: Any] {
+        let d = (UserDefaults.standard.dictionary(forKey: "wakeInfo") as? [String: [String: Any]]) ?? [:]
+        return d[id] ?? [:]
+    }
+    static func words(_ i: [String: Any]) -> WakeWords {
+        return WakeWords(stop: (i["stop"] as? String) ?? "Stop", snooze: (i["snz"] as? String) ?? "Snooze",
+                         snoozing: (i["snzing"] as? String) ?? "Snoozing")
+    }
+    // iPhone の中にもう無い目覚ましの中身は捨てる
+    static func pruneInfo(_ keep: Set<String>) {
+        let d = (UserDefaults.standard.dictionary(forKey: "wakeInfo") as? [String: [String: Any]]) ?? [:]
+        UserDefaults.standard.set(d.filter { keep.contains($0.key) }, forKey: "wakeInfo")
+    }
+
     // スヌーズで入れた目覚まし { その id: "もとの目覚ましの id|いつまで覚えておくか（1970年からの秒）" }
     static func snoozes() -> [String: String] {
         return (UserDefaults.standard.dictionary(forKey: "wakeSnoozes") as? [String: String]) ?? [:]
@@ -635,6 +696,9 @@ enum WakeAlarms {
         let key = "wakeEnded." + (me.isEmpty ? parent : me)
         WakeLog.add("スヌーズの合図 me=" + WakeLog.short(me) + " もと=" + WakeLog.short(parent) + " アプリ=" + WakeLog.appState())
         if now - UserDefaults.standard.double(forKey: key) < 30 { WakeLog.add("  止めた直後なので入れない"); return }
+        let once = "wakeSnoozed." + (me.isEmpty ? parent : me)
+        if now - UserDefaults.standard.double(forKey: once) < 60 { WakeLog.add("  もう入れたので入れない"); return }
+        UserDefaults.standard.set(now, forKey: once)
         // アプリを開いたまま本体のボタンを押すと、画面が消えてアプリがすぐに止められ、スヌーズを入れ終わらないことがある。
         // 入れ終わるまで少しのあいだ動いていられるよう、iPhone に頼んでおく
         let bg = WakeBg()
@@ -816,7 +880,143 @@ enum WakeAlarms {
             }
         }
         UserDefaults.standard.set(kept, forKey: "wakeAlarmSigs")
+        pruneInfo(Set(((try? m.alarms) ?? []).map { $0.id.uuidString }).union(snoozes().keys))
         return n
+    }
+}
+
+// アプリを開いているあいだに目覚ましが鳴ったとき（ビルド 46）。
+// アプリを開いたまま鳴ると、音量ボタンを押しても、iPhone がアプリに知らせてこなかった（記録に、合図が1度も来ていない）。
+// そこで、アプリが動いているあいだは、鳴っている目覚ましをアプリ自身が見張り、
+// ・ページに「鳴っています」の画面（スヌーズ・止める）を出させる
+// ・音量ボタンが押されたら（音の大きさが変わったら）スヌーズにする
+// ・合図が来ないまま鳴り止んだら（そのあいだアプリがずっと動いていたときだけ）スヌーズにする
+@available(iOS 26.0, *)
+@MainActor
+enum WakeWatch {
+    static weak var plugin: NoticePlugin?
+    static var alerting: [String] = []
+    static var seenAt: [String: Double] = [:]   // 鳴っているのを見つけた時刻
+    static var bgAt: Double = 0                   // 最後にアプリが裏に回った時刻
+    static var volObs: NSKeyValueObservation?
+    static var started = false
+
+    static func start(_ p: NoticePlugin) {
+        plugin = p
+        if started { return }
+        started = true
+        Task { @MainActor in
+            for await all in AlarmManager.shared.alarmUpdates { update(all) }
+        }
+        let nc = NotificationCenter.default
+        nc.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { update((try? AlarmManager.shared.alarms) ?? []) }
+        }
+        nc.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated {
+                bgAt = Date().timeIntervalSince1970
+                stopVolume()
+            }
+        }
+    }
+
+    // いま鳴っている目覚まし（ページに渡す形）
+    static func list() -> JSArray {
+        var out = JSArray()
+        for id in alerting {
+            let i = WakeAlarms.info(id)
+            var o = JSObject()
+            o["id"] = id
+            o["title"] = (i["title"] as? String) ?? ""
+            o["snooze"] = (i["snooze"] as? Int) ?? 0
+            out.append(o)
+        }
+        return out
+    }
+
+    static func update(_ all: [Alarm]) {
+        let cur = all.filter { $0.state == .alerting }.map { $0.id.uuidString }.sorted()
+        let prev = Set(alerting)
+        let now = Date().timeIntervalSince1970
+        for id in cur where !prev.contains(id) {
+            seenAt[id] = now
+            WakeLog.add("鳴り始め id=" + WakeLog.short(id) + " アプリ=" + WakeLog.appState())
+        }
+        for id in prev where !cur.contains(id) {
+            let st = all.first(where: { $0.id.uuidString == id })?.state
+            WakeLog.add("鳴り止んだ id=" + WakeLog.short(id) + " いま=" + WakeLog.stateName(st) + " アプリ=" + WakeLog.appState())
+            let seen = seenAt[id] ?? 0
+            seenAt[id] = nil
+            // 鳴っているのを見てから、アプリが一度も裏に回っていない（＝鳴り止んだのをその場で見ている）ときだけ
+            if seen > 0 && bgAt < seen && now - seen < 600 && UIApplication.shared.applicationState != .background {
+                Task { @MainActor in await silentStop(id) }
+            }
+        }
+        let changed = Set(cur) != prev
+        alerting = cur
+        if changed { plugin?.notifyListeners("wakeAlert", data: ["alarms": list()]) }
+        if alerting.isEmpty { stopVolume() }
+        else if UIApplication.shared.applicationState != .background { startVolume() }
+    }
+
+    // 合図が来ないまま鳴り止んだ。少し待っても「止める」「スヌーズ」の印が無ければ、スヌーズにする
+    static func silentStop(_ id: String) async {
+        try? await Task.sleep(nanoseconds: 2_500_000_000)
+        let now = Date().timeIntervalSince1970
+        let d = UserDefaults.standard
+        let i = WakeAlarms.info(id)
+        let par = (i["parent"] as? String) ?? id
+        let mins = (i["snooze"] as? Int) ?? 0
+        if mins <= 0 { return }
+        if now - d.double(forKey: "wakeEnded." + id) < 30 || now - d.double(forKey: "wakeEnded." + par) < 30 { return }
+        if now - d.double(forKey: "wakeSnoozed." + id) < 60 { return }
+        WakeLog.add("合図が来ないまま鳴り止んだので、スヌーズにする id=" + WakeLog.short(id))
+        await WakeAlarms.snoozeLater(me: id, parent: par, title: (i["title"] as? String) ?? "", minutes: mins, words: WakeAlarms.words(i))
+    }
+
+    // 音量ボタンを見張る（鳴っているあいだだけ。ほかの音は止めない）
+    static func startVolume() {
+        if volObs != nil { return }
+        let s = AVAudioSession.sharedInstance()
+        do {
+            try s.setCategory(.ambient, options: [.mixWithOthers])
+            try s.setActive(true)
+        } catch {
+            WakeLog.add("音量ボタンを見張れない: " + String(describing: error))
+            return
+        }
+        volObs = s.observe(\\.outputVolume, options: [.new]) { _, _ in
+            Task { @MainActor in volumePressed() }
+        }
+        WakeLog.add("音量ボタンを見張りはじめた アプリ=" + WakeLog.appState())
+    }
+    static func stopVolume() {
+        guard let o = volObs else { return }
+        o.invalidate()
+        volObs = nil
+        try? AVAudioSession.sharedInstance().setActive(false, options: [.notifyOthersOnDeactivation])
+    }
+    static func volumePressed() {
+        let ids = alerting
+        WakeLog.add("音量ボタン（鳴っている " + String(ids.count) + "件） アプリ=" + WakeLog.appState())
+        if ids.isEmpty { return }
+        Task { @MainActor in
+            for id in ids { await act(id, snooze: true) }
+        }
+    }
+
+    // スヌーズ（snooze が true でも、スヌーズなしの目覚ましは止める）か、止める
+    static func act(_ id: String, snooze: Bool) async {
+        guard let u = UUID(uuidString: id) else { return }
+        let i = WakeAlarms.info(id)
+        let par = (i["parent"] as? String) ?? id
+        let mins = (i["snooze"] as? Int) ?? 0
+        if snooze && mins > 0 {
+            try? AlarmManager.shared.stop(id: u)
+            await WakeAlarms.snoozeLater(me: id, parent: par, title: (i["title"] as? String) ?? "", minutes: mins, words: WakeAlarms.words(i))
+        } else {
+            await WakeAlarms.end(alarm: id, parent: par)
+        }
     }
 }
 #endif

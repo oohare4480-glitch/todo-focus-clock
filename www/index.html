@@ -386,6 +386,18 @@
   .sell{width:100%;margin-top:8px;font-family:"Kiwi Maru",serif;font-size:13px;padding:12px;border-radius:13px;cursor:pointer;background:transparent;color:#0F766E;border:1.5px solid #5EAAA3}
   .cast:disabled{opacity:.4;cursor:not-allowed}
   .fishNote{margin:9px 0 0;font-size:11px;color:var(--usu);text-align:center;line-height:1.7;min-height:15px}
+  /* アプリを開いているあいだに目覚ましが鳴ったときの画面（スヌーズ・止める） */
+  .wakeOv{position:fixed;inset:0;z-index:95;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(42,36,56,.62);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+  .wakeOv[hidden]{display:none}
+  .wakeBox{width:100%;max-width:360px;background:var(--shiro);border-radius:24px;padding:28px 20px 18px;text-align:center;box-shadow:0 18px 50px rgba(40,30,90,.35);animation:wakeIn .35s cubic-bezier(.32,.72,0,1)}
+  @keyframes wakeIn{from{transform:translateY(16px) scale(.97);opacity:0}}
+  .wakeNow{font-family:"Kiwi Maru",serif;font-size:46px;letter-spacing:.04em;line-height:1.1;font-variant-numeric:tabular-nums}
+  .wakeName{margin-top:6px;font-size:16px;font-weight:700;word-break:break-word}
+  .wakeSub{margin-top:2px;font-size:13px;color:var(--usu)}
+  .wakeSnz{display:block;width:100%;margin-top:20px;padding:18px;border:none;border-radius:16px;background:var(--hari);color:#fff;font-family:inherit;font-size:18px;font-weight:700;cursor:pointer;touch-action:manipulation}
+  .wakeStop{display:block;width:100%;margin-top:10px;padding:14px;border-radius:16px;background:transparent;border:1px solid var(--kasumi);color:var(--sumi);font-family:inherit;font-size:15px;cursor:pointer;touch-action:manipulation}
+  .wakeSnz[hidden],.wakeHint[hidden]{display:none}
+  .wakeHint{margin:12px 0 0;font-size:12px;color:var(--usu)}
   .payModal{position:fixed;inset:0;background:rgba(42,36,56,.55);display:flex;align-items:center;justify-content:center;padding:20px;z-index:20}
   .payCard{background:var(--shiro);border-radius:18px;padding:20px;width:100%;max-width:380px}
   .payCard h3{margin:0 0 8px;font-family:"Kiwi Maru",serif;font-size:15px}
@@ -578,13 +590,13 @@
      vh は zoom の分さらに大きくなるので、倍率で割っておく */
   @media (min-width:700px){
     .memoBar,.memoInner{zoom:1.32;max-width:620px}
-    .sheet,.quickMemo,.toast{zoom:1.32}
+    .sheet,.quickMemo,.toast,.wakeBox{zoom:1.32}
     .pick{zoom:1.32;width:100%;max-width:620px;margin:0 auto;max-height:calc(70vh / 1.32)}
     .editPick{max-height:calc(90vh / 1.32)}
   }
   @media (min-width:1100px){
     .memoBar,.memoInner{zoom:1.4;max-width:660px}
-    .sheet,.quickMemo,.toast{zoom:1.4}
+    .sheet,.quickMemo,.toast,.wakeBox{zoom:1.4}
     .pick{zoom:1.4;max-width:660px;max-height:calc(70vh / 1.4)}
     .editPick{max-height:calc(90vh / 1.4)}
   }
@@ -959,6 +971,16 @@
 </button>
 <div class="memoShade" id="memoShade"></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="wakeOv" id="wakeOv" hidden role="alertdialog" aria-modal="true" aria-labelledby="wakeOvTitle">
+  <div class="wakeBox">
+    <div class="wakeNow" id="wakeOvTime"></div>
+    <div class="wakeName" id="wakeOvTitle"></div>
+    <div class="wakeSub" data-i18n="wakeRinging">鳴っています</div>
+    <button type="button" class="wakeSnz" id="wakeOvSnooze"></button>
+    <button type="button" class="wakeStop" id="wakeOvStop" data-i18n="wakeStopBtn">止める</button>
+    <p class="wakeHint" id="wakeOvHint" data-i18n="wakeVolHint">音量ボタン（上か下）を押しても、スヌーズになります</p>
+  </div>
+</div>
 <div class="memoEd" id="memoEd" style="display:none" role="dialog" aria-modal="true">
   <div class="memoBar">
     <button class="memoBack" id="memoBack"><svg width="13" height="21" viewBox="0 0 13 21" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.5 2L2.5 10.5l8 8.5"/></svg><span data-i18n="memoBack">メモ</span></button>
@@ -1237,6 +1259,9 @@
       memoLongFmt: (y,m,d,hm) => `${y}年${m}月${d}日 ${hm}`,
       alarmTitle: "目覚まし",
       wakeLogTitle: "目覚ましの記録（不具合の調査用。もう一度5回押すと閉じます）",
+      wakeRinging: "鳴っています", wakeStopBtn: "止める", wakeSnoozeBtn: n => `スヌーズ（${n}分）`,
+      wakeVolHint: "音量ボタン（上か下）を押しても、スヌーズになります",
+      wakeSnoozedToast: n => `${n}分後にもう一度鳴ります`, wakeStoppedToast: "目覚ましを止めました",
       alarmSubKit: "マナーモードでも鳴ります。スヌーズありなら、スライドや音量・電源ボタンで止めるとスヌーズになり、「止める」を押すと止まります",
       alarmSubNotify: "通知の音で知らせます（この iPhone は iOS 26 より前なので、マナーモードのときは鳴りません）",
       nativeOnly: "目覚ましと通知は、iPhone のアプリで使えます",
@@ -1465,6 +1490,9 @@
       memoLongFmt: (y,m,d,hm) => `${m}/${d}/${y} ${hm}`,
       alarmTitle: "Alarm",
       wakeLogTitle: "Alarm log (for troubleshooting. Tap 5 times again to close)",
+      wakeRinging: "Ringing", wakeStopBtn: "Stop", wakeSnoozeBtn: n => `Snooze (${n} min)`,
+      wakeVolHint: "You can also press a volume button (up or down) to snooze.",
+      wakeSnoozedToast: n => `Rings again in ${n} min`, wakeStoppedToast: "Alarm stopped",
       alarmSubKit: "Rings even in silent mode. With snooze on, sliding or pressing a side button (volume or power) snoozes it. Tap Stop to turn it off.",
       alarmSubNotify: "Uses a notification sound (this iPhone runs a version before iOS 26, so it stays silent in silent mode).",
       nativeOnly: "Alarms and notifications work in the iPhone app.",
@@ -2217,7 +2245,20 @@
   $("vMemo").onclick = () => setView("memo");
   $("cmList").onclick  = () => setCalMode("list");
   $("cmMonth").onclick = () => setCalMode("month");
-  $("calToday").onclick = ()=>{ calFocus = todayStr(); renderTodos(); scrollToMonth(calFocus); };
+  // 「きょうへ」。スクロールの勢いが残っている最中に押すと、iPhone は押したことにせず勢いを止めるだけなので
+  // （click が来ない）、指を離したとき（touchend）にも動かす。指を動かしていたら（スクロールしようとしていたら）動かさない
+  function goToday(){ calFocus = todayStr(); renderTodos(); scrollToMonth(calFocus); }
+  $("calToday").onclick = goToday;
+  (() => {
+    let sx = 0, sy = 0;
+    $("calToday").addEventListener("touchstart", e => { const t = e.touches[0]; sx = t.clientX; sy = t.clientY; }, { passive: true });
+    $("calToday").addEventListener("touchend", e => {
+      const t = e.changedTouches[0];
+      if(Math.abs(t.clientX - sx) > 10 || Math.abs(t.clientY - sy) > 10) return;
+      e.preventDefault();   // あとから来る click で2回動かないように
+      goToday();
+    });
+  })();
 
   function jumpToAdd(dateVal){
     if(dateVal !== undefined){ setAddKind("date"); $("tDate").value = dateVal; }
@@ -2357,8 +2398,14 @@
     const el = row || document.getElementById("m-" + ds.slice(0,7));
     if(!el) return;
     const ttl = row && row.closest(".mon") ? row.closest(".mon").querySelector(".monTtl") : null;
-    const y = el.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop - (ttl ? ttl.offsetHeight + 6 : 4);
-    box.scrollTop = Math.max(0, y);
+    // iPad では画面ぜんたいを大きくしている（zoom）ので、見た目の長さ（getBoundingClientRect）を、箱の中の長さに直す
+    const br = box.getBoundingClientRect();
+    const z = box.offsetHeight ? (br.height / box.offsetHeight) || 1 : 1;
+    const y = Math.max(0, (el.getBoundingClientRect().top - br.top) / z + box.scrollTop - (ttl ? ttl.offsetHeight + 6 : 4));
+    // 指で弾いたあとの勢いでスクロールしている最中は、scrollTop を変えても勢いに戻されるので、いったん止めてから動かす
+    box.style.overflowY = "hidden";
+    box.scrollTop = y;
+    requestAnimationFrame(() => { box.style.overflowY = ""; box.scrollTop = y; });
   }
 
   // ── 日本の祝日（月表示で赤くする） ─────────────────────
@@ -3551,6 +3598,41 @@
     renderSnoozes();
   }
   setInterval(() => { if(noticeReady && document.visibilityState === "visible") loadSnoozes(); }, 10000);
+  // アプリを開いているあいだに目覚ましが鳴ったら、「鳴っています」の画面（スヌーズ・止める）を出す。
+  // アプリを開いたまま鳴ると、音量ボタンを押しても iPhone がアプリに知らせてこなかったため、アプリの中で止められるようにした。
+  // 音量ボタンは iPhone の側（SceneDelegate.swift の WakeWatch）が見張っていて、押されたらスヌーズにし、この画面も閉じる
+  let wakeShown = [], wakeClock = null;
+  function showWake(list){
+    wakeShown = Array.isArray(list) ? list.filter(x => x && x.id) : [];
+    const ov = $("wakeOv");
+    clearInterval(wakeClock);
+    if(!wakeShown.length){ if(!ov.hidden) diag("鳴っています の画面を閉じた"); ov.hidden = true; return; }
+    $("wakeOvTitle").textContent = [...new Set(wakeShown.map(x => x.title || T.alarmDefaultName))].join(" ・ ");
+    const mins = wakeShown.map(x => x.snooze || 0).filter(n => n > 0);
+    $("wakeOvSnooze").hidden = !mins.length;
+    $("wakeOvHint").hidden = !mins.length;
+    if(mins.length) $("wakeOvSnooze").textContent = T.wakeSnoozeBtn(Math.min(...mins));
+    const tick = () => { const d = new Date(); $("wakeOvTime").textContent = pad(d.getHours()) + ":" + pad(d.getMinutes()); };
+    tick();
+    wakeClock = setInterval(tick, 1000);
+    if(ov.hidden){ ov.hidden = false; diag("鳴っています の画面を出した " + wakeShown.length + "件"); }
+  }
+  function wakeAct(act){
+    const ids = wakeShown.map(x => x.id);
+    const mins = wakeShown.map(x => x.snooze || 0).filter(n => n > 0);
+    if(!ids.length || !Notice || typeof Notice.wakeAct !== "function") return;
+    buzz();
+    showWake([]);
+    diag("鳴っています の画面で " + act);
+    Notice.wakeAct({ ids, act }).catch(() => {}).then(() => setTimeout(loadSnoozes, 800));
+    toast(act === "snooze" && mins.length ? T.wakeSnoozedToast(Math.min(...mins)) : T.wakeStoppedToast);
+  }
+  $("wakeOvSnooze").onclick = () => wakeAct("snooze");
+  $("wakeOvStop").onclick = () => wakeAct("stop");
+  function checkWake(){
+    if(!Notice || !nativeState.alarmKit || typeof Notice.wakeNow !== "function") return;
+    Notice.wakeNow().then(r => showWake(r && r.alarms)).catch(() => {});
+  }
   async function initNative(){
     renderAlarms();
     renderNotices();
@@ -3561,11 +3643,15 @@
     loadSnoozes();
     syncAlarms();
     syncNotices();
+    if(typeof Notice.addListener === "function"){
+      try{ Notice.addListener("wakeAlert", d => { showWake(d && d.alarms); if(!(d && d.alarms && d.alarms.length)) setTimeout(loadSnoozes, 800); }); }catch(e){}
+    }
+    checkWake();
   }
   // 日が変わってから開いたときも、1回だけの目覚ましとやることの通知を合わせ直す
   document.addEventListener("visibilitychange", () => {
     if(document.visibilityState !== "visible") return;
-    if(noticeReady) loadSnoozes();
+    if(noticeReady){ loadSnoozes(); checkWake(); }
     renderAlarms();
     // 開くたびに iPhone の目覚ましと合わせる（入れそこねたものがあっても、ここで入れ直す。変わっていないものは触らない）
     syncAlarms();
