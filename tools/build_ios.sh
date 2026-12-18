@@ -21,6 +21,10 @@ WORK="$ROOT/build"       # 作業場所（毎回作り直す）
 LOGS="$WORK/logs"        # あとで GitHub からダウンロードできるように、記録はここにまとめる
 BUNDLE_ID="com.yoshihama.todofishclock"
 DISPLAY_NAME="To Do集中時計"
+# 英語（日本語以外）の iPhone で、ホーム画面に出る名前（アイコンの下に収まる長さ）
+DISPLAY_NAME_EN="Focus Clock"
+ALARM_WHY_JA="設定した時刻に目覚ましを鳴らすために使います"
+ALARM_WHY_EN="Used to ring your alarms at the times you set."
 TEAM_ID="42U2S5J3MT"
 VERSION="$(tr -d '[:space:]' < "$ROOT/VERSION")"
 # ビルド番号は GitHub の実行番号＋10（8月に使った 1〜4 とぶつからないように）
@@ -102,7 +106,9 @@ plutil -replace CFBundleDisplayName -string "$DISPLAY_NAME" "$PL"
 # 輸出の決まりの質問（「暗号化を使っているか」）に「使っていない（HTTPS だけ）」と答えておく
 plutil -replace ITSAppUsesNonExemptEncryption -bool NO "$PL"
 # 目覚まし（iOS 26 からの AlarmKit）を使うときに、iPhone が許可を聞く文（無いと目覚ましを入れられない）
-plutil -replace NSAlarmKitUsageDescription -string "設定した時刻に目覚ましを鳴らすために使います" "$PL"
+plutil -replace NSAlarmKitUsageDescription -string "$ALARM_WHY_JA" "$PL"
+# 日本語と英語に対応していると書いておく（ほかの言語の iPhone では英語になる。ページの中と同じ）
+plutil -replace CFBundleLocalizations -json '["ja","en"]' "$PL"
 # 「Appleでサインイン」の権限（App Store Connect のアプリ ID でも有効になっている）。
 # Xcode が署名するときに使うよう、プロジェクトにも書いておく
 ENT="$ROOT/appstore/App.entitlements"
@@ -920,6 +926,14 @@ APPEX="$APP/PlugIns/WakeWidget.appex"
 for K in CFBundleIdentifier CFBundleShortVersionString CFBundleVersion MinimumOSVersion; do
   echo "  WakeWidget $K = $(/usr/libexec/PlistBuddy -c "Print :$K" "$APPEX/Info.plist" 2>/dev/null || echo '(なし)')"
 done | tee -a "$LOGS/info.txt"
+# ホーム画面の名前と、目覚ましの許可を聞く文を、iPhone の言語に合わせる（日本語と英語）。署名の前に入れる
+for L in ja en; do
+  mkdir -p "$APP/$L.lproj"
+  if [ "$L" = ja ]; then NAME="$DISPLAY_NAME"; WHY="$ALARM_WHY_JA"; else NAME="$DISPLAY_NAME_EN"; WHY="$ALARM_WHY_EN"; fi
+  printf '"CFBundleDisplayName" = "%s";\n"NSAlarmKitUsageDescription" = "%s";\n' "$NAME" "$WHY" > "$APP/$L.lproj/InfoPlist.strings"
+  plutil -convert binary1 "$APP/$L.lproj/InfoPlist.strings" || { echo "$L.lproj/InfoPlist.strings を作れませんでした"; exit 1; }
+  echo "  $L.lproj: $(plutil -p "$APP/$L.lproj/InfoPlist.strings" | tr '\n' ' ')" | tee -a "$LOGS/info.txt"
+done
 # 署名せずにビルドしたので、このままでは「Appleでサインイン」の権限がアプリに付いていない。
 # 書き出し（5.）は、アプリに付いている権限を見て本番の署名をするので、先に仮の署名（ad hoc）で権限を付けておく。
 # 中の部品（フレームワーク）から先に署名する（外側だけ署名すると、中が署名されていないと言われる）
