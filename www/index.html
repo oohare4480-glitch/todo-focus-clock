@@ -4972,9 +4972,10 @@
     if(has("yarukoto") || has("ichinichi")) syncNotices();
     diag("同期で入れかえた " + keys.join(","));
   }
-  // 書いている最中・釣りの最中・選ぶ画面を出しているあいだは合わせない（あとでもう一度）
+  // 書いている最中・選ぶ画面を出しているあいだは合わせない（あとでもう一度）。釣りの最中は合わせる
+  // （釣りの動きは、記録を入れかえても止まらない。釣った魚と集中の記録は、釣り終わったときに足す）
   function syncBusy(){
-    if(isFishing() || memoId) return true;
+    if(memoId) return true;
     const shown = id => { const e = $(id); return !!e && !e.hidden && getComputedStyle(e).display !== "none"; };
     if(["memoEd", "nameSheet", "folderPick", "editSheet", "payModal", "wakeOv"].some(shown)) return true;
     const a = document.activeElement;
