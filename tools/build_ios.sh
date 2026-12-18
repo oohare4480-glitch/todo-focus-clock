@@ -535,10 +535,21 @@ enum WakeLog {
         f.locale = Locale(identifier: "en_US_POSIX")
         f.dateFormat = "MM/dd HH:mm:ss"
         a.append(f.string(from: Date()) + " " + text)
-        if a.count > 60 { a.removeFirst(a.count - 60) }
+        if a.count > 150 { a.removeFirst(a.count - 150) }
         UserDefaults.standard.set(a, forKey: "wakeLog")
     }
-    static func short(_ s: String) -> String { return String(s.prefix(4)) }
+    static func short(_ s: String) -> String { return String(s.prefix(4)).uppercased() }
+    @available(iOS 26.0, *)
+    static func stateName(_ st: Alarm.State?) -> String {
+        guard let st = st else { return "なし" }
+        switch st {
+        case .scheduled: return "待ち"
+        case .countdown: return "スヌーズ待ち"
+        case .paused: return "一時停止"
+        case .alerting: return "鳴っている"
+        @unknown default: return "?"
+        }
+    }
     @MainActor static func appState() -> String {
         switch UIApplication.shared.applicationState {
         case .active: return "前"
@@ -727,6 +738,12 @@ enum WakeAlarms {
         // スヌーズで入れた目覚ましは、もとの目覚ましがまだあれば（終わったばかりの「1回だけ」も）残す
         var snz = snoozes()
         let known = Set(snz.keys)
+        WakeLog.add("  ページ: オン=" + want.keys.map { WakeLog.short($0.uuidString) }.sorted().joined(separator: ",")
+                    + " 終わったばかり=" + soft.map { WakeLog.short($0.uuidString) }.sorted().joined(separator: ","))
+        WakeLog.add("  iPhone: " + all.map { a -> String in
+            let par = snz[a.id.uuidString].flatMap { $0.split(separator: "|").first.map { String($0) } }
+            return WakeLog.short(a.id.uuidString) + "=" + WakeLog.stateName(a.state) + (par.map { "(もと" + WakeLog.short($0) + ")" } ?? "")
+        }.joined(separator: " "))
         let nowS = Int(Date().timeIntervalSince1970)
         var keepSnooze: Set<UUID> = []
         for (k, v) in snz {
@@ -744,14 +761,20 @@ enum WakeAlarms {
         for id in have where want[id] == nil {
             if keepSnooze.contains(id) { continue }
             if soft.contains(id) && busy.contains(id) { continue }
-            // スヌーズの一覧にない、待っているだけの目覚まし（入れたばかりのスヌーズのことがある）は消さない
+            // 鳴っている目覚ましは消さない。アプリを開いたまま鳴ると、鳴り始めや音量ボタンを押したときにアプリが前に戻り、
+            // この合わせ直しが走って、鳴っている目覚ましを消してしまっていた（スヌーズにもならなかった）。止めるのは鳴っている画面から
             let st = all.first(where: { $0.id == id })?.state
+            if st == .alerting {
+                WakeLog.add("合わせ直し: 鳴っているので残した id=" + WakeLog.short(id.uuidString))
+                continue
+            }
+            // スヌーズの一覧にない、待っているだけの目覚まし（入れたばかりのスヌーズのことがある）は消さない
             if st == .countdown && !known.contains(id.uuidString) {
                 WakeLog.add("合わせ直し: 一覧にないスヌーズを残した id=" + WakeLog.short(id.uuidString))
                 continue
             }
             try? m.cancel(id: id)
-            WakeLog.add("合わせ直しで消した id=" + WakeLog.short(id.uuidString) + " 状態=" + String(describing: st))
+            WakeLog.add("合わせ直しで消した id=" + WakeLog.short(id.uuidString) + " 状態=" + WakeLog.stateName(st))
         }
         let week: [Locale.Weekday] = [.sunday, .monday, .tuesday, .wednesday, .thursday, .friday, .saturday]
         var kept: [String: String] = [:]
