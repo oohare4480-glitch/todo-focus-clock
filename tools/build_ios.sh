@@ -109,6 +109,9 @@ plutil -replace ITSAppUsesNonExemptEncryption -bool NO "$PL"
 plutil -replace NSAlarmKitUsageDescription -string "$ALARM_WHY_JA" "$PL"
 # 日本語と英語に対応していると書いておく（ほかの言語の iPhone では英語になる。ページの中と同じ）
 plutil -replace CFBundleLocalizations -json '["ja","en"]' "$PL"
+# 窓を複数持てる作りにする（iPad で釣りのあいだ「この窓を前に出して」と頼むため。1つの窓のままだと
+# 「複数のシーンに対応していません」と断られた）。2つ目の窓は、開いたらすぐ閉じる（SceneDelegate の isExtra）
+plutil -replace UIApplicationSceneManifest.UIApplicationSupportsMultipleScenes -bool YES "$PL"
 # 「Appleでサインイン」の権限（App Store Connect のアプリ ID でも有効になっている）。
 # Xcode が署名するときに使うよう、プロジェクトにも書いておく
 ENT="$ROOT/appstore/App.entitlements"
@@ -145,7 +148,8 @@ if s.count(old) != 1 or s.count("import Capacitor\n") != 1:
     sys.exit("SceneDelegate.swift の作りが変わっていて、弾むスクロールを入れられません:\n" + s)
 s = s.replace("import Capacitor\n", "import Capacitor\nimport WebKit\nimport SwiftUI\nimport UserNotifications\nimport AVFoundation\n"
               "#if canImport(AlarmKit)\nimport AlarmKit\nimport AppIntents\n#endif\n")
-s = s.replace(old, "window?.rootViewController = BounceViewController()")
+s = s.replace(old, "if let ws = window?.windowScene, BounceViewController.isExtra(ws) { return }   // 窓は1つだけ（2つ目はすぐ閉じる）\n"
+                  "        window?.rootViewController = BounceViewController()")
 s += """
 // 画面の端までスクロールしたとき、止まらずに弾むようにする（build_ios.sh が足したもの）。
 // alwaysBounceVertical … 中身が短くて動かない画面でも、引っぱると弾むようにする
@@ -159,6 +163,15 @@ s += """
 // 知らせが来なくても、4秒たったら消す
 class BounceViewController: CAPBridgeViewController {
     private var cover: UIImageView?
+
+    // もうアプリの窓があるのに、iPad で2つ目の窓が開かれたら、その窓はすぐ閉じる（ページが2つ動かないように）
+    static func isExtra(_ ws: UIWindowScene) -> Bool {
+        let other = UIApplication.shared.connectedScenes.contains { sc in
+            sc !== ws && ((sc as? UIWindowScene)?.windows.contains { $0.rootViewController is BounceViewController } ?? false)
+        }
+        if other { UIApplication.shared.requestSceneSessionDestruction(ws.session, options: nil, errorHandler: nil) }
+        return other
+    }
 
     override func capacitorDidLoad() {
         super.capacitorDidLoad()
@@ -1284,7 +1297,7 @@ fi
 grep -E "\*\* ARCHIVE" "$LOGS/archive.log" || true
 APP=$(find "$ARCHIVE/Products/Applications" -maxdepth 1 -name "*.app" -print -quit)
 [ -n "$APP" ] || { echo "archive の中にアプリがありません"; exit 1; }
-for K in CFBundleIdentifier CFBundleDisplayName CFBundleShortVersionString CFBundleVersion MinimumOSVersion ITSAppUsesNonExemptEncryption NSAlarmKitUsageDescription; do
+for K in CFBundleIdentifier CFBundleDisplayName CFBundleShortVersionString CFBundleVersion MinimumOSVersion ITSAppUsesNonExemptEncryption NSAlarmKitUsageDescription UIApplicationSceneManifest:UIApplicationSupportsMultipleScenes; do
   echo "  $K = $(/usr/libexec/PlistBuddy -c "Print :$K" "$APP/Info.plist" 2>/dev/null || echo '(なし)')"
 done | tee "$LOGS/info.txt"
 [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist")" = "$BUNDLE_ID" ] || { echo "アプリの ID が違います"; exit 1; }
