@@ -1003,6 +1003,34 @@
 (function(){
   "use strict";
 
+  // ── 不具合を調べるための記録（画面の側）。端末の中だけに80行まで残す。「目覚まし」の見出しを5回押すと出る ──
+  const DIAG_KEY = "diagLog";
+  function diag(msg){
+    try{
+      const a = JSON.parse(localStorage.getItem(DIAG_KEY) || "[]");
+      const d = new Date(), p2 = n => String(n).padStart(2, "0");
+      a.push(p2(d.getHours()) + ":" + p2(d.getMinutes()) + ":" + p2(d.getSeconds()) + "." + String(d.getMilliseconds()).padStart(3, "0") + " " + msg);
+      while(a.length > 80) a.shift();
+      localStorage.setItem(DIAG_KEY, JSON.stringify(a));
+    }catch(e){}
+  }
+  diag("アプリを開いた");
+  window.addEventListener("error", e => diag("エラー " + (e.message || "") + " " + (e.filename || "").split("/").pop() + ":" + (e.lineno || "")));
+  window.addEventListener("unhandledrejection", e => diag("エラー(約束) " + ((e.reason && (e.reason.message || e.reason)) || "")));
+  // 画面（JavaScript）が止まっていた長さ。1.2秒より長く止まっていたら残す
+  let diagBeat = performance.now();
+  setInterval(() => {
+    const now = performance.now();
+    if(now - diagBeat > 1200 && document.visibilityState === "visible") diag("画面が止まっていた " + Math.round(now - diagBeat) + "ms");
+    diagBeat = now;
+  }, 250);
+  document.addEventListener("visibilitychange", () => { diagBeat = performance.now(); diag("見える状態 " + document.visibilityState); });
+  // カードの画面を閉じたあと20秒は、指がページに届いているかを残す
+  let diagTouchUntil = 0;
+  const diagName = t => t ? ((t.id ? "#" + t.id : "") + (typeof t.className === "string" && t.className ? "." + t.className.split(" ")[0] : "") || t.tagName) : "?";
+  document.addEventListener("touchstart", e => { if(performance.now() < diagTouchUntil) diag("タッチ " + diagName(e.target)); }, { capture: true, passive: true });
+  document.addEventListener("click", e => { if(performance.now() < diagTouchUntil) diag("クリック " + diagName(e.target)); }, { capture: true });
+
   // ── 多言語対応(フェーズ1: 画面の固定文言のみ) ──────────────
   // 端末(iPhone)の言語設定を見て、日本語以外なら英語で表示する。
   // 対応言語を増やす場合はSTRINGSにキーを追加すればよい。
@@ -3356,6 +3384,7 @@
         const r = Notice && typeof Notice.wakeLog === "function" ? await Notice.wakeLog() : null;
         text += r ? "build " + r.build + "\n" + (r.lines || []).slice().reverse().join("\n") : "(no native log)";
       }catch(e){ text += "(error) " + e; }
+      try{ text += "\n--- 画面 ---\n" + JSON.parse(localStorage.getItem("diagLog") || "[]").slice().reverse().join("\n"); }catch(e){}
       box.textContent = text;
       box.hidden = false;
     });
@@ -3545,6 +3574,7 @@
 
   document.querySelectorAll(".tab").forEach(btn=>{
     btn.onclick = ()=>{
+      diag("タブ " + btn.dataset.page);
       document.querySelectorAll(".tab").forEach(b=>b.setAttribute("aria-pressed", String(b===btn)));
       document.querySelectorAll(".page").forEach(p=> p.classList.toggle("active", p.id === "page-" + btn.dataset.page));
       window.scrollTo({ top:0, behavior:"instant" });
@@ -3849,8 +3879,12 @@
     if(stripeLoadPromise) return stripeLoadPromise;
     stripeLoadPromise = new Promise((resolve, reject)=>{
       const s = document.createElement("script");
-      s.src = "https://js.stripe.com/v3/";
-      s.onload = resolve;
+      // advancedFraudSignals=false … Stripe の不正検知の部品（m.stripe.network）を読み込まない。
+      // iPhone のアプリの中では、この部品がページと同じ流れで重い処理をして、カードの画面を開いたあと
+      // アプリが固まることがあったため（カードの確認そのものは、ふつうどおり Stripe が行う）
+      s.src = "https://js.stripe.com/v3/?advancedFraudSignals=false";
+      const t0 = performance.now();
+      s.onload = () => { diag("Stripe を読み込んだ " + Math.round(performance.now() - t0) + "ms"); resolve(); };
       s.onerror = ()=> reject(new Error("stripe script load failed"));
       document.head.appendChild(s);
     });
@@ -3888,6 +3922,7 @@
   if(darkQuery && darkQuery.addEventListener) darkQuery.addEventListener("change", () => { if(cardElement) cardElement.update({ style: cardStyle() }); });
   async function openPayModal(mode){
     payModalMode = mode === "change" ? "change" : "register";
+    diag("カードの画面を開く " + payModalMode);
     restoreStripeCover();
     $("payModal").style.display = "flex";
     $("payWarn").textContent = "";
@@ -3899,12 +3934,16 @@
     cardElement = elements.create("card", { style: cardStyle() });
     $("cardElement").innerHTML = "";
     cardElement.mount("#cardElement");
+    diag("カードの欄を出した");
+    ["ready", "focus", "blur"].forEach(ev => cardElement.on(ev, () => diag("カードの欄 " + ev)));
   }
   // カードの欄（Stripe の枠）に文字を打っている途中で閉じると、iPhone ではキーボードと入力の状態が残り、
   // ほかのボタンが押せなくなることがあった。閉じるときは、欄から離れ、iPhone の側でもキーボードを下げてから隠し、
   // 欄はキーボードが下がったあとで片づける。本人確認（3Dセキュア）の画面の跡が、見えないまま上に残っていたら、
   // 指が通るようにしておく
   function closePayModal(){
+    diag("カードの画面を閉じる");
+    diagTouchUntil = performance.now() + 20000;
     const el = cardElement;
     cardElement = null;
     try{ if(el) el.blur(); }catch(e){}
@@ -3913,6 +3952,7 @@
     $("payModal").style.display = "none";
     setTimeout(() => {
       try{ if(el) el.destroy(); }catch(e){}
+      diag("カードの欄を片づけた");
       clearStripeCover();
       window.scrollTo(window.scrollX, window.scrollY);   // キーボードが閉じたあとの、押す場所のずれを戻す
     }, 600);
@@ -3928,6 +3968,7 @@
       while(top.parentElement && top.parentElement !== document.body) top = top.parentElement;
       const r = top.getBoundingClientRect();
       if(r.width > innerWidth * 0.8 && r.height > innerHeight * 0.8){
+        diag("Stripe の見えない枠を隠した " + (f.name || "").slice(0, 30));
         top.dataset.nfCover = "1";
         top.style.setProperty("pointer-events", "none", "important");
         top.style.setProperty("visibility", "hidden", "important");
