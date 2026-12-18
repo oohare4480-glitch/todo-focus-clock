@@ -441,6 +441,7 @@ struct WakeWords {
 struct WakeSnoozeIntent: LiveActivityIntent {
     static let title: LocalizedStringResource = "Snooze"
     static let isDiscoverable = false
+    @Parameter(title: "Alarm") var me: String
     @Parameter(title: "Parent") var parent: String
     @Parameter(title: "Label") var label: String
     @Parameter(title: "Minutes") var minutes: Int
@@ -448,6 +449,7 @@ struct WakeSnoozeIntent: LiveActivityIntent {
     @Parameter(title: "Snooze") var snoozeText: String
     @Parameter(title: "Snoozing") var snoozingText: String
     init() {
+        self.me = ""
         self.parent = ""
         self.label = ""
         self.minutes = 9
@@ -455,7 +457,8 @@ struct WakeSnoozeIntent: LiveActivityIntent {
         self.snoozeText = "Snooze"
         self.snoozingText = "Snoozing"
     }
-    init(parent: String, label: String, minutes: Int, stopText: String, snoozeText: String, snoozingText: String) {
+    init(me: String, parent: String, label: String, minutes: Int, stopText: String, snoozeText: String, snoozingText: String) {
+        self.me = me
         self.parent = parent
         self.label = label
         self.minutes = minutes
@@ -464,13 +467,13 @@ struct WakeSnoozeIntent: LiveActivityIntent {
         self.snoozingText = snoozingText
     }
     func perform() async throws -> some IntentResult {
-        await WakeAlarms.snoozeLater(parent: parent, title: label, minutes: minutes,
+        await WakeAlarms.snoozeLater(me: me, parent: parent, title: label, minutes: minutes,
                                      words: WakeWords(stop: stopText, snooze: snoozeText, snoozing: snoozingText))
         return .result()
     }
 }
 
-// 画面の「止める」（本当に止める）。鳴っている目覚ましを止め、待っているスヌーズも消す
+// 画面の「止める」（本当に止める）。鳴っているその目覚ましだけを止める（ほかに待っているスヌーズは残す）
 @available(iOS 26.0, *)
 struct WakeEndIntent: LiveActivityIntent {
     static let title: LocalizedStringResource = "Stop"
@@ -538,7 +541,7 @@ enum WakeAlarms {
             let attrs = AlarmAttributes<WakeMeta>(presentation: presentation, tintColor: tint)
             return AlarmManager.AlarmConfiguration<WakeMeta>(
                 countdownDuration: countdown, schedule: schedule, attributes: attrs,
-                stopIntent: WakeSnoozeIntent(parent: parent, label: title, minutes: snooze, stopText: words.stop,
+                stopIntent: WakeSnoozeIntent(me: me.uuidString, parent: parent, label: title, minutes: snooze, stopText: words.stop,
                                              snoozeText: words.snooze, snoozingText: words.snoozing),
                 secondaryIntent: WakeEndIntent(alarm: me.uuidString, parent: parent))
         }
@@ -557,10 +560,12 @@ enum WakeAlarms {
     }
 
     // 本体のボタンや「スヌーズ」で止められたあと。決めた分だけあとに、同じ目覚ましをもう一度鳴らす
-    static func snoozeLater(parent: String, title: String, minutes: Int, words: WakeWords) async {
+    static func snoozeLater(me: String, parent: String, title: String, minutes: Int, words: WakeWords) async {
         let now = Date().timeIntervalSince1970
-        // 「止める」を押した直後（止める側で印を付けている）なら、もう鳴らさない
-        if now - UserDefaults.standard.double(forKey: "wakeEnded." + parent) < 30 { return }
+        // その目覚ましで「止める」を押した直後（止める側で印を付けている）なら、もう鳴らさない。
+        // ビルド 34 までに入れた目覚ましは me を持たないので、もとの目覚ましの id で見る
+        let key = "wakeEnded." + (me.isEmpty ? parent : me)
+        if now - UserDefaults.standard.double(forKey: key) < 30 { return }
         let mins = min(max(minutes, 1), 60)
         let at = Date().addingTimeInterval(TimeInterval(mins * 60))
         let id = UUID()
@@ -568,7 +573,7 @@ enum WakeAlarms {
         do {
             _ = try await AlarmManager.shared.schedule(id: id, configuration: cfg)
             // 入れているあいだに「止める」が押されていたら、入れたスヌーズを消す
-            if Date().timeIntervalSince1970 - UserDefaults.standard.double(forKey: "wakeEnded." + parent) < 30 {
+            if Date().timeIntervalSince1970 - UserDefaults.standard.double(forKey: key) < 30 {
                 try? AlarmManager.shared.cancel(id: id)
                 return
             }
@@ -618,16 +623,14 @@ enum WakeAlarms {
         return n
     }
 
-    // 「止める」。鳴っている目覚ましを止め、同じ目覚ましの待っているスヌーズを消す
+    // 「止める」。鳴っているその目覚ましだけを止める（ほかに待っているスヌーズは消さない。消すのはアプリの「スヌーズ中」から）
     static func end(alarm: String, parent: String) async {
-        UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "wakeEnded." + parent)
-        let m = AlarmManager.shared
-        if let u = UUID(uuidString: alarm) { try? m.stop(id: u) }
+        let now = Date().timeIntervalSince1970
+        UserDefaults.standard.set(now, forKey: "wakeEnded." + alarm)
+        UserDefaults.standard.set(now, forKey: "wakeEnded." + parent)   // ビルド 34 までに入れた目覚まし用
+        if let u = UUID(uuidString: alarm) { try? AlarmManager.shared.stop(id: u) }
         var f = snoozes()
-        for (k, v) in f where k == alarm || v.hasPrefix(parent + "|") {
-            if k != alarm, let u = UUID(uuidString: k) { try? m.cancel(id: u) }
-            f[k] = nil
-        }
+        f[alarm] = nil
         saveSnoozes(f)
     }
 

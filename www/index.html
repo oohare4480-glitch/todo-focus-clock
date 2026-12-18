@@ -89,9 +89,9 @@
   .hourTxt.major{font-size:12px;fill:var(--sumi);font-weight:700}
 
   .center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none;text-align:center}
-  .center .now{font-size:10.5px;color:var(--usu);letter-spacing:.2em}
+  .center .now{font-size:10.5px;color:var(--usu);letter-spacing:.06em;font-variant-numeric:tabular-nums}
   .center .act{font-family:"Kiwi Maru",serif;font-size:clamp(19px,6.4vw,25px);margin:3px 0 2px;max-width:44%;line-height:1.3}
-  .center .clk{font-size:12.5px;color:var(--usu);font-variant-numeric:tabular-nums;letter-spacing:.06em}
+  .center .clk{font-size:14px;color:var(--usu);font-variant-numeric:tabular-nums;letter-spacing:.06em}
   .center .left{margin-top:7px;font-size:10.5px;color:var(--hari);background:rgba(108,92,231,.09);padding:4px 10px;border-radius:99px}
 
   section{margin-top:26px}
@@ -605,9 +605,9 @@
     <div class="dialbox">
       <svg class="dial" id="dial" viewBox="0 0 400 400"></svg>
       <div class="center">
-        <div class="now" data-i18n="nowLabel">いま</div>
+        <div class="now" id="dateNow"></div>
         <div class="act" id="actNow">—</div>
-        <div class="clk" id="clkNow">--:--</div>
+        <div class="clk" id="clkNow">--:--:--</div>
         <div class="left" id="leftNow" style="display:none"></div>
       </div>
     </div>
@@ -996,6 +996,7 @@
       title: "To Do集中時計",
       subtitle: "24時間時計、To Doリスト、お金をかけた集中釣り",
       nowLabel: "いま",
+      dateFmt: d => `${d.getFullYear()}年${d.getMonth()+1}月${d.getDate()}日 ${"日月火水木金土"[d.getDay()]}曜日`,
       durFmt: (h,m) => `${h?h+"時間":""}${m?m+"分":(h?"":"0分")}`,
       tabClock: "とけい・よてい", tabTodo: "やること", tabFish: "集中釣り",
       turnHint: "円を長押ししてから回すと、予定ぜんたいをずらせます",
@@ -1197,6 +1198,7 @@
       alarmDefaultName: "目覚まし",
       alarmStop: "止める",
       snoozeDropped: "スヌーズを止めました",
+      alarmSyncFail: "iPhone に目覚ましを入れられませんでした。アプリを閉じて開き直してください",
       snoozeAtFmt: hm => `${hm} にもう一度鳴ります`,
       alarmSnooze: "スヌーズ", alarmSnoozing: "スヌーズ中", snoozeOff: "なし",
       snoozeMinFmt: m => `${m}分`,
@@ -1221,6 +1223,7 @@
       title: "Focus Clock To-Do",
       subtitle: "24-hour clock, to-do list, and cash-on-the-line focus fishing",
       nowLabel: "Now",
+      dateFmt: d => d.toLocaleDateString("en-US", { weekday: "long", year: "numeric", month: "short", day: "numeric" }),
       durFmt: (h,m) => `${h?h+"h ":""}${m?m+"m":(h?"":"0m")}`,
       tabClock: "Clock & Plan", tabTodo: "To-Do", tabFish: "Focus Fishing",
       turnHint: "Press and hold the circle, then turn it to shift your whole schedule",
@@ -1422,6 +1425,7 @@
       alarmDefaultName: "Alarm",
       alarmStop: "Stop",
       snoozeDropped: "Snooze turned off",
+      alarmSyncFail: "Couldn't set the alarm on this iPhone. Close the app and open it again.",
       snoozeAtFmt: hm => `Rings again at ${hm}`,
       alarmSnooze: "Snooze", alarmSnoozing: "Snoozing", snoozeOff: "Off",
       snoozeMinFmt: m => `${m} min`,
@@ -1610,7 +1614,8 @@
   function drawNow(){
     const nowM = curMin();
     const d = new Date();
-    setText($("clkNow"), pad(d.getHours())+":"+pad(d.getMinutes()));
+    setText($("dateNow"), T.dateFmt(d));
+    setText($("clkNow"), pad(d.getHours())+":"+pad(d.getMinutes())+":"+pad(d.getSeconds()));
     const cur = items.map(shifted).find(it=>contains(it, nowM));
     setText($("actNow"), cur ? cur.name : T.actNowNone);
     if(cur){
@@ -3063,7 +3068,7 @@
   const nativeState = { notify: "prompt", alarmKit: false, alarm: "none" };
   let aDays = [];
   let aSnooze = 9;                  // スヌーズの分（0 ならなし）。iPhone の時計アプリと同じ9分から
-  const SNOOZE_MIN = [0, 5, 9, 10, 15];
+  const SNOOZE_MIN = [0, 5, 9, 15];
   let bornAlarm = null;             // 足したばかりの目覚まし（出てくる動きを付ける）
   let noticeTimer = 0;
   // 起動の途中（下の initNative より前）に予定ややることが保存されても、まだ通知を入れ直さない。
@@ -3173,7 +3178,7 @@
       const a = alarms.find(x => x.id === id);
       if(!a) return;
       $("aTime").value = pad(a.h) + ":" + pad(a.mi); $("aName").value = a.name || "";
-      aDays = a.days.slice(); aSnooze = snoozeOf(a);
+      aDays = a.days.slice(); aSnooze = SNOOZE_MIN.reduce((b, m) => Math.abs(m - snoozeOf(a)) < Math.abs(b - snoozeOf(a)) ? m : b);
       showADays(); showSnooze(); $("aWarn").textContent = ""; $("aNote").textContent = "";
       title = T.editAlarm;
     }else if(type === "plan"){
@@ -3306,7 +3311,7 @@
     const ok = await askAlarm();
     if(!Notice) $("aWarn").textContent = T.nativeOnly;
     else if(!ok) $("aWarn").textContent = nativeState.alarmKit ? T.alarmDenied : T.noticeDenied;
-    else{ const t = nextRing(a); if(t) $("aNote").textContent = T.alarmInFmt(untilText(t)); }
+    else{ const t = nextRing(a); if(t) toast(T.alarmInFmt(untilText(t))); }
     return ok;
   }
 
@@ -3318,8 +3323,15 @@
     // 2時間以内に終わった「1回だけ」の目覚まし（鳴っている最中やスヌーズ中なら、iPhone が止めずに残す）
     const soft = alarms.filter(a => !a.on && a.ended && Date.now() - a.ended < 2 * 3600e3).map(a => a.id);
     Notice.setAlarms({ items: list, soft, stop: T.alarmStop, snooze: T.alarmSnooze, snoozing: T.alarmSnoozing })
+      .then(r => {
+        const short = r && typeof r.count === "number" && r.count < list.length;
+        if(!short){ alarmRetry = 0; if($("aWarn").textContent === T.alarmSyncFail) $("aWarn").textContent = ""; return; }
+        if(alarmRetry < 3){ alarmRetry++; setTimeout(syncAlarms, 1500 * alarmRetry); }
+        else{ alarmRetry = 0; $("aWarn").textContent = T.alarmSyncFail; }
+      })
       .catch(e => console.warn("alarm sync failed", e));
   }
+  let alarmRetry = 0;
   // 通知の予約を、いまの予定・やること・設定に合わせて入れ直す（少し待ってまとめて1回）。
   // iPhone は通知の予約を64件までしか持てないので、目覚まし・よてい・やること（近い日から）の順に60件まで
   function syncNotices(){
