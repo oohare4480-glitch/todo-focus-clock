@@ -275,11 +275,22 @@ public class NoticePlugin: CAPPlugin, CAPBridgedPlugin, NotificationHandlerProto
         CAPPluginMethod(name: "dropSnoozes", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "tap", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "lockScroll", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "hideKeyboard", returnType: CAPPluginReturnPromise),
     ]
 
     // 円の時計を指で回しているあいだだけ、ページのスクロールを止める。
     // iPhone では、指を置いてから少したつと、ページ（JavaScript）の側からはスクロールを止められない
     // （長押しのあとに回すと、ページが指といっしょに動いて、円がカクカクしか回らなかった）
+    // キーボードを下げる。カードの欄（Stripe の枠。別のサイトの部品）は、ページの側からは確実に離れられないので、
+    // カードの画面を閉じるときに、iPhone の側で入力を終わらせる（入力が残ると、ほかのボタンが効かなくなることがあった）
+    @objc func hideKeyboard(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            self.bridge?.webView?.endEditing(true)
+            self.bridge?.webView?.scrollView.isScrollEnabled = true
+            call.resolve()
+        }
+    }
+
     @objc func lockScroll(_ call: CAPPluginCall) {
         let lock = call.getBool("lock") ?? false
         DispatchQueue.main.async {
