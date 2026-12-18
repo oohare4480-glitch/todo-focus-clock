@@ -728,6 +728,7 @@
       <h2 data-i18n="accountTitle">アカウント</h2>
       <p class="sub" data-i18n="accountSub">サインインすると、機種変更してもデータを引き継げます</p>
       <p class="sub" id="accountStatus" data-i18n="accountSignedOut">サインインしていません</p>
+      <p class="sub" id="syncState" style="display:none"></p>
       <button class="add" id="appleSignInBtn" data-i18n="signInApple">Appleでサインイン</button>
       <button class="tool" id="appleSignOutBtn" style="display:none;margin:8px 0 0;width:100%" data-i18n="signOut">サインアウト</button>
       <p class="warn" id="accountWarn"></p>
@@ -1117,6 +1118,9 @@
       signOut: "サインアウト",
       syncing: "同期しています…",
       syncSuccess: "同期しました",
+      syncLast: hm => `iPhone・iPad と自動で同期しています（最後に同期 ${hm}）`,
+      syncLater: "いまは同期できません。少したってから、もう一度ためします",
+      syncTooBig: "記録が多すぎて同期できません（メモを減らすと同期できます）",
       syncFail: "同期に失敗しました。時間をおいて試してください。",
       syncConflictConfirm: "この端末とクラウドで「今日の予定表」の内容が違います。\nこの端末の予定表を使いますか？\n(「キャンセル」を押すと、クラウド側の予定表が使われます。やること・釣果・マイセットは自動でまとめられます)",
       termsLink: "利用規約",
@@ -1192,6 +1196,8 @@
       lostSubPaid: yen => `¥${yen.toLocaleString()} が引き落とされます`,
       lostSubTrial: "ためし釣りなので お金はかかりません",
       leftNote: "画面を離れたため、釣りは終わりました。",
+      splitNote: "画面を分けたため、釣りは終わりました。",
+      needFullScreen: "画面を分けているあいだは、釣りができません。このアプリを画面いっぱいにしてから、糸を垂らしてください。",
       feedbackResetSample: "見本にもどしました",
       feedbackClearedAll: "ぜんぶ消しました",
       listEmpty: "まだ何も入っていません",
@@ -1348,6 +1354,9 @@
       signOut: "Sign out",
       syncing: "Syncing…",
       syncSuccess: "Synced",
+      syncLast: hm => `Syncing automatically across your devices (last synced ${hm})`,
+      syncLater: "Can't sync right now. Will try again shortly.",
+      syncTooBig: "Too much data to sync (deleting some notes will help).",
       syncFail: "Sync failed. Please try again later.",
       syncConflictConfirm: "This device and the cloud have different \"today's schedule\" contents.\nUse this device's schedule?\n(Press Cancel to use the cloud's schedule instead. To-dos, catches, and saved sets are merged automatically.)",
       termsLink: "Terms of Service",
@@ -1423,6 +1432,8 @@
       lostSubPaid: yen => `¥${yen.toLocaleString()} will be charged`,
       lostSubTrial: "This was a trial, so no charge",
       leftNote: "You left the screen, so fishing ended.",
+      splitNote: "You split the screen, so your fishing session ended.",
+      needFullScreen: "You can't fish while the screen is split. Make this app full screen, then cast.",
       feedbackResetSample: "Reset to sample",
       feedbackClearedAll: "Cleared everything",
       listEmpty: "Nothing added yet",
@@ -4546,7 +4557,23 @@
     });
   }
 
+  // iPad で、ほかのアプリと並べている・小さい窓にしているときは、集中釣りをしない（釣りの途中でもほかのアプリを使えてしまうため）。
+  // 釣りの途中で並べたら、画面を離れたのと同じにする。iPhone は、いつも画面いっぱい
+  async function screenSplit(){
+    if(!Notice || typeof Notice.screenInfo !== "function") return false;
+    try{ const r = await Notice.screenInfo(); return !!(r && r.pad && r.full === false); }catch(e){ return false; }
+  }
+  async function checkSplit(){
+    if(!(cast || staging) || !(await screenSplit()) || !(cast || staging)) return;
+    diag("釣りの途中で画面を分けた");
+    snap();
+    $("fishNote").textContent = T.splitNote;
+  }
+  window.addEventListener("resize", () => { if(cast || staging) checkSplit(); });
+  setInterval(() => { if(cast || staging) checkSplit(); }, 2000);
   $("castBtn").onclick = async ()=>{
+    if(cast || staging) return;
+    if(await screenSplit()){ $("fishNote").textContent = T.needFullScreen; diag("画面を分けているので垂らさない"); return; }
     if(cast || staging) return;
     const w = wormOf(wormH);
     if(w.yen && !hasPaymentMethod && !paymentKnown){
@@ -4622,6 +4649,7 @@
   function hooked(){ land(pickFish(cast.hours)); }
 
   function land(got){
+    got = { ...got, id: "f" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6) };   // 同期で1匹ずつ見分けるため
     creel.push(got);
     fstore.save(creel);
     const yen = cast.yen, sessionId = cast.sessionId;
@@ -4830,7 +4858,7 @@
     }catch(e){ console.warn("sync push failed", e); }
   }
   async function pullSync(accountId){
-    const res = await fetch(window.TSURI_API + "/api/sync?accountId=" + encodeURIComponent(accountId));
+    const res = await fetch(window.TSURI_API + "/api/sync?accountId=" + encodeURIComponent(accountId) + "&t=" + Date.now(), { cache: "no-store" });
     if(!res.ok) throw new Error("pull failed");
     const j = await res.json();
     return j.data;
@@ -4842,7 +4870,205 @@
     $("appleSignOutBtn").style.display = signedIn ? "block" : "none";
     $("deleteAccountBtn").style.display = signedIn ? "block" : "none";
     $("deleteAccountSub").style.display = signedIn ? "block" : "none";
+    if(!signedIn) $("syncState").style.display = "none";
   }
+
+  // ── 自動の同期（ビルド 47）────────────────────────────
+  // サインイン中は、開いたとき・開いているあいだは1分ごと・書きかえた数秒後に、サーバーのものと合わせる。
+  // ・やること・マイセット・集中の記録・メモ・びくの魚は、1つずつ「最後に変わった時刻」を持ち、新しいほうを残す
+  // ・消したものは「消した時刻」を残し（90日）、もう一方の端末から戻ってこないようにする。
+  //   サーバーに無いだけのもの（消した時刻が無いもの）は消さずに送り直す（同時に送って上書きされても、なくならない）
+  // ・今日の予定表（ichinichi）は、まるごと新しいほうを残す。マイセットを自動で入れた日は、新しい日付
+  // ・目覚まし・通知・決済用の番号（tsuriDeviceId）は、端末ごと（合わせない）
+  // 変わった時刻は、前に合わせたときの中身（syncBase）と比べて見つける（消すところ・直すところに手を入れなくてすむ）。
+  // 時刻と消した印は syncMeta に入れ、サーバーにも一緒に送る
+  const SYNC_LISTS = ["yarukoto", "myClockSets", "tsuriLog", "memo", "tsuri"];
+  const GONE_KEEP = 90 * 24 * 3600e3;
+  const readJSON = (k, d) => { try{ const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; }catch(e){ return d; } };
+  const metaOf = m => ({ t: (m && m.t) || {}, gone: (m && m.gone) || {} });
+  // 名前の順に並べてから文字にする（同じ中身なら同じ文字になるように）
+  const stableStr = v => JSON.stringify(v, (k, x) => x && typeof x === "object" && !Array.isArray(x)
+    ? Object.keys(x).sort().reduce((o, key) => (o[key] = x[key], o), {}) : x);
+  // 1つずつの見分け方。番号（id）があればそれ、無ければ中身と、同じ中身の何番目か（前からあるびくの魚）
+  function syncKeys(arr){
+    const seen = {};
+    return arr.map(x => {
+      if(x && x.id != null) return "i:" + x.id;
+      const s = JSON.stringify(x);
+      seen[s] = (seen[s] || 0) + 1;
+      return "c:" + s + "#" + seen[s];
+    });
+  }
+  function clearSyncState(){
+    try{ localStorage.removeItem("syncBase"); localStorage.removeItem("syncMeta"); }catch(e){}
+  }
+  // この端末で、前に合わせたときから変わったもの・消したものに時刻を付ける。
+  // 前に合わせたことが無ければ（サインインした直後・この版にした直後）、この端末のものはすべて「いま変わった」とする
+  function syncScan(){
+    const base = readJSON("syncBase", null) || {};
+    const now = Date.now();
+    const cur = collectSyncData();
+    const meta = metaOf(readJSON("syncMeta", null));
+    SYNC_LISTS.forEach(k => {
+      if(cur[k] === base[k]) return;
+      const L = parseArr(cur[k]), B = parseArr(base[k]);
+      const lk = syncKeys(L), bk = syncKeys(B);
+      const bm = new Map(bk.map((x, i) => [x, JSON.stringify(B[i])]));
+      const lset = new Set(lk);
+      const t = meta.t[k] = meta.t[k] || {};
+      lk.forEach((x, i) => { if(bm.get(x) !== JSON.stringify(L[i])) t[x] = now; });
+      bk.forEach(x => { if(!lset.has(x)){ (meta.gone[k] = meta.gone[k] || {})[x] = now; delete t[x]; } });
+    });
+    if(cur.ichinichi != null && cur.ichinichi !== base.ichinichi) meta.t.ichinichi = now;
+    try{
+      localStorage.setItem("syncMeta", stableStr(meta));
+      localStorage.setItem("syncBase", JSON.stringify(cur));
+    }catch(e){}
+    return { cur, meta };
+  }
+  // この端末のもの（cur・mL）とサーバーのもの（srv・mS）を合わせる。同じ時刻なら、文字の大きいほう（どちらの端末でも同じ答えになる）
+  function syncMerge(cur, srv, mL, mS){
+    const out = { ...cur }, meta = { t: {}, gone: {} };
+    const now = Date.now();
+    const newer = (a, b, x, y) => b > a || (b === a && JSON.stringify(y) > JSON.stringify(x));
+    SYNC_LISTS.forEach(k => {
+      const L = parseArr(cur[k]), S = parseArr(srv[k]);
+      const lk = syncKeys(L), sk = syncKeys(S);
+      const tL = mL.t[k] || {}, tS = mS.t[k] || {};
+      const gone = {};
+      [mL.gone[k] || {}, mS.gone[k] || {}].forEach(g => Object.keys(g).forEach(x => {
+        if(now - g[x] < GONE_KEEP) gone[x] = Math.max(gone[x] || 0, g[x]);
+      }));
+      const smap = new Map(sk.map((x, i) => [x, i]));
+      const lset = new Set(lk);
+      const res = [], t = {};
+      const take = (x, item, time) => {
+        if(gone[x] && gone[x] >= time) return;   // あとで消された
+        res.push(item);
+        if(time) t[x] = time;
+      };
+      lk.forEach((x, i) => {
+        const a = tL[x] || 0;
+        if(!smap.has(x)) return take(x, L[i], a);
+        const j = smap.get(x), b = tS[x] || 0;
+        take(x, newer(a, b, L[i], S[j]) ? S[j] : L[i], Math.max(a, b));
+      });
+      sk.forEach((x, i) => { if(!lset.has(x)) take(x, S[i], tS[x] || 0); });
+      if(k === "tsuriLog") res.sort((a, b) => (a.at || 0) - (b.at || 0));
+      const str = JSON.stringify(res);
+      if(str !== JSON.stringify(L)) out[k] = str;
+      else if(cur[k] == null && srv[k] != null) out[k] = srv[k];
+      meta.t[k] = t;
+      meta.gone[k] = gone;
+    });
+    const a = mL.t.ichinichi || 0, b = mS.t.ichinichi || 0;
+    if(srv.ichinichi != null && (cur.ichinichi == null || newer(a, b, cur.ichinichi, srv.ichinichi))) out.ichinichi = srv.ichinichi;
+    if(a || b) meta.t.ichinichi = Math.max(a, b);
+    const la = cur.myClockSetsAutoDate || "", sa = srv.myClockSetsAutoDate || "";
+    if(sa > la) out.myClockSetsAutoDate = sa;
+    out.tsuriDeviceId = cur.tsuriDeviceId;
+    return { out, meta };
+  }
+  // 同期で入れかわった記録を、画面の中の記録にも入れ直して、描き直す（アプリを読みこみ直さない）
+  function syncReload(keys){
+    const has = k => keys.includes(k);
+    if(has("ichinichi")){ items = store.load() || []; selected = -1; render(); }
+    if(has("myClockSets")){ mySets = (setStore.load() || []).map(x => ({ id:x.id, name:x.name, date: x.date || null, items: x.items })); renderMySets(); }
+    if(has("yarukoto")) todos = tstore.load() || [];
+    if(has("memo")){
+      const a = mstore.load();
+      memoFolders = a.filter(x => x && x.kind === "folder");
+      memos = a.filter(x => x && x.kind !== "folder");
+      if(!["folders", "all", "none"].includes(memoNav) && !memoFolders.some(f => f.id === memoNav)) memoNav = "folders";
+    }
+    if(has("yarukoto") || has("memo")) renderTodos();
+    if(has("tsuri")){ creel = fstore.load() || []; drawCreel(); }
+    if(has("tsuriLog")){ focusLog = lstore.load(); renderFocus({}); }
+    if(has("yarukoto") || has("ichinichi")) syncNotices();
+    diag("同期で入れかえた " + keys.join(","));
+  }
+  // 書いている最中・釣りの最中・選ぶ画面を出しているあいだは合わせない（あとでもう一度）
+  function syncBusy(){
+    if(isFishing() || memoId) return true;
+    const shown = id => { const e = $(id); return !!e && !e.hidden && getComputedStyle(e).display !== "none"; };
+    if(["memoEd", "nameSheet", "folderPick", "editSheet", "payModal", "wakeOv"].some(shown)) return true;
+    const a = document.activeElement;
+    if(a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA" || a.tagName === "SELECT" || a.isContentEditable)) return true;
+    return !!document.querySelector(".dialbox.holding, .dialbox.grabbed");
+  }
+  let syncing = false, syncTimer = 0, syncFails = 0, syncNextAt = 0, lastSyncAt = 0;
+  function showSyncState(err){
+    const el = $("syncState");
+    if(!getAccountId()){ el.style.display = "none"; return; }
+    el.style.display = "block";
+    if(err){ el.textContent = /413/.test(String(err && err.message)) ? T.syncTooBig : T.syncLater; return; }
+    const d = new Date(lastSyncAt);
+    el.textContent = T.syncLast(pad(d.getHours()) + ":" + pad(d.getMinutes()));
+  }
+  function scheduleSync(ms){ clearTimeout(syncTimer); syncTimer = setTimeout(syncNow, ms); }
+  async function syncNow(){
+    const accountId = getAccountId();
+    if(!accountId || syncing || Date.now() < syncNextAt) return;
+    if(syncBusy()){ scheduleSync(5000); return; }
+    syncing = true;
+    try{
+      const ctl = new AbortController();
+      const to = setTimeout(() => ctl.abort(), 30000);   // サーバーが眠っていると、起きるまで20秒ほどかかる
+      // 前にもらった返事を使い回されると、ほかの端末の書きかえを見落とすので、毎回サーバーから取る
+      const res = await fetch(window.TSURI_API + "/api/sync?accountId=" + encodeURIComponent(accountId) + "&t=" + Date.now(),
+                              { signal: ctl.signal, cache: "no-store" });
+      clearTimeout(to);
+      if(!res.ok) throw new Error("pull " + res.status);
+      const j = await res.json();
+      if(getAccountId() !== accountId) return;            // 待っているあいだにサインアウトした
+      if(syncBusy()){ scheduleSync(5000); return; }       // 待っているあいだに書きはじめた
+      const srv = (j && j.data) || {};
+      const { cur, meta } = syncScan();
+      let srvMeta = null;
+      try{ srvMeta = JSON.parse(srv.syncMeta || "null"); }catch(e){}
+      const { out, meta: merged } = syncMerge(cur, srv, meta, metaOf(srvMeta));
+      const keys = SYNC_KEYS.filter(k => k !== "tsuriDeviceId");
+      const changed = keys.filter(k => out[k] !== cur[k]);
+      changed.forEach(k => { try{ out[k] == null ? localStorage.removeItem(k) : localStorage.setItem(k, out[k]); }catch(e){} });
+      const metaStr = stableStr(merged);
+      try{
+        localStorage.setItem("syncMeta", metaStr);
+        localStorage.setItem("syncBase", JSON.stringify(collectSyncData()));
+      }catch(e){}
+      if(changed.length) syncReload(changed);
+      if(keys.some(k => (out[k] ?? null) !== (srv[k] ?? null)) || metaStr !== (srv.syncMeta || "")){
+        const data = collectSyncData();
+        data.syncMeta = metaStr;
+        const r2 = await fetch(window.TSURI_API + "/api/sync", {
+          method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ accountId, data })
+        });
+        if(!r2.ok) throw new Error("push " + r2.status);
+      }
+      syncFails = 0; syncNextAt = 0; lastSyncAt = Date.now();
+      showSyncState();
+    }catch(e){
+      // つながらないときは、間をあけてためす（1分・2分・4分…10分まで）
+      syncFails++;
+      syncNextAt = Date.now() + Math.min(600000, 60000 * Math.pow(2, syncFails - 1));
+      diag("同期できなかった " + ((e && e.message) || e));
+      showSyncState(e);
+    }finally{
+      syncing = false;
+    }
+  }
+  // 5秒ごとに、書きかえがあったかを見る（あれば3秒後に合わせる）。開いているあいだは1分ごとにも合わせる
+  setInterval(() => {
+    if(!getAccountId() || document.visibilityState !== "visible" || syncing) return;
+    if(Date.now() - lastSyncAt > 60000){ syncNow(); return; }
+    if(JSON.stringify(collectSyncData()) !== localStorage.getItem("syncBase")) scheduleSync(3000);
+  }, 5000);
+  document.addEventListener("visibilitychange", () => {
+    if(!getAccountId()) return;
+    // 開いたらすぐ合わせる。裏に回るときも、書きかえがあれば合わせる（止められる前に終われば、ほかの端末にすぐ届く）
+    if(document.visibilityState === "visible"){ syncNextAt = 0; scheduleSync(600); }
+    else if(JSON.stringify(collectSyncData()) !== localStorage.getItem("syncBase")) syncNow();
+  });
+  if(getAccountId()) scheduleSync(1500);   // 起動したとき
 
   $("appleSignInBtn").onclick = async ()=>{
     if(isFishing()) return;
@@ -4893,6 +5119,8 @@
         await pushSync();
         updateAccountUI();
         $("accountStatus").textContent = T.syncSuccess;
+        clearSyncState();
+        scheduleSync(1500);
       }
     }catch(e){
       console.warn("apple sign-in failed", e);
@@ -4901,7 +5129,7 @@
   };
   $("appleSignOutBtn").onclick = ()=>{
     if(isFishing()) return;
-    localStorage.removeItem(ACCOUNT_KEY);
+    localStorage.removeItem(ACCOUNT_KEY); clearSyncState();
     updateAccountUI();
   };
 
@@ -4933,7 +5161,7 @@
       // サーバー側の削除が成功したので、端末内のデータもすべて消す
       // (SYNC_KEYSのデータ + アカウントIDそのもの)。
       SYNC_KEYS.forEach(k => { try{ localStorage.removeItem(k); }catch(e){} });
-      localStorage.removeItem(ACCOUNT_KEY);
+      localStorage.removeItem(ACCOUNT_KEY); clearSyncState();
 
       $("accountStatus").textContent = T.deleteAccountDone;
       setTimeout(()=>{ location.reload(); }, 800);

@@ -275,6 +275,7 @@ public class NoticePlugin: CAPPlugin, CAPBridgedPlugin, NotificationHandlerProto
         CAPPluginMethod(name: "dropSnoozes", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "wakeLog", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "wakeNow", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "screenInfo", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "wakeAct", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "tap", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "lockScroll", returnType: CAPPluginReturnPromise),
@@ -427,6 +428,23 @@ public class NoticePlugin: CAPPlugin, CAPBridgedPlugin, NotificationHandlerProto
         var arr = JSArray()
         for l in lines { arr.append(l) }
         call.resolve(["build": ver + " (" + build + ")", "lines": arr])
+    }
+
+    // アプリが画面いっぱいに出ているか（iPad で、ほかのアプリと並べたり、小さい窓にしたりしていないか）。
+    // 集中釣りは、iPad では画面いっぱいのときだけにする（並べていると、釣りの途中でもほかのアプリを使えてしまうため）
+    @objc func screenInfo(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            let pad = UIDevice.current.userInterfaceIdiom == .pad
+            guard let win = self.bridge?.viewController?.view.window, let scene = win.windowScene else {
+                call.resolve(["full": true, "pad": pad])
+                return
+            }
+            let w = win.bounds.size
+            let sc = scene.screen.bounds.size
+            let full = abs(w.width - sc.width) < 2 && abs(w.height - sc.height) < 30
+            call.resolve(["full": full, "pad": pad, "w": Double(w.width), "h": Double(w.height),
+                          "sw": Double(sc.width), "sh": Double(sc.height)])
+        }
     }
 
     // いま鳴っている目覚まし（アプリを開いているあいだに鳴ったら、ページが「鳴っています」の画面を出す）
