@@ -3575,6 +3575,7 @@
   document.querySelectorAll(".tab").forEach(btn=>{
     btn.onclick = ()=>{
       diag("タブ " + btn.dataset.page);
+      if(typeof removeStripeFrames === "function") removeStripeFrames();
       document.querySelectorAll(".tab").forEach(b=>b.setAttribute("aria-pressed", String(b===btn)));
       document.querySelectorAll(".page").forEach(p=> p.classList.toggle("active", p.id === "page-" + btn.dataset.page));
       window.scrollTo({ top:0, behavior:"instant" });
@@ -3923,7 +3924,6 @@
   async function openPayModal(mode){
     payModalMode = mode === "change" ? "change" : "register";
     diag("カードの画面を開く " + payModalMode);
-    restoreStripeCover();
     $("payModal").style.display = "flex";
     $("payWarn").textContent = "";
     const stripe = await getStripe();
@@ -3950,35 +3950,35 @@
     if(document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
     if(Notice && typeof Notice.hideKeyboard === "function") Notice.hideKeyboard().catch(()=>{});
     $("payModal").style.display = "none";
+    removeStripeFrames();
     setTimeout(() => {
       try{ if(el) el.destroy(); }catch(e){}
       diag("カードの欄を片づけた");
-      clearStripeCover();
+      removeStripeFrames();
       window.scrollTo(window.scrollX, window.scrollY);   // キーボードが閉じたあとの、押す場所のずれを戻す
     }, 600);
-    setTimeout(clearStripeCover, 2000);
+    // 通信が遅いと、閉じたあとで hCaptcha が足されることがあるので、しばらくは何度か見て取り除く
+    [2000, 5000, 10000].forEach(ms => setTimeout(removeStripeFrames, ms));
   }
-  // Stripe が画面の上にかぶせた枠のうち、画面のほとんどをおおっているものを、指が通るように隠す（次に開くときに戻す）
-  function clearStripeCover(){
+  // カードの画面を閉じたら、Stripe がページに足した見えない部品のうち、ロボットかどうかを調べる hCaptcha と Link の枠を取り除く
+  // （hCaptcha は Stripe を作ったときに1回だけ足されるので、次に開くときは Stripe を作り直す）。iPhone のアプリの中では、これらの部品がアプリと同じところで動くため、
+  // ロボットかどうかを調べる重い計算の間、アプリ全体が数秒ずつ止まっていた（パソコンのブラウザは別々に動かすので止まらない）。
+  // やりとり役（__privateStripeController）は、外しても Stripe が足し直すので残す
+  const isStripeFrame = f => /^(__privateStripe|hcaptcha)/.test(f.name || "") || /(js\.stripe\.com|stripe\.network|hcaptcha\.com)/.test(f.src || "");
+  const isStripeController = f => /^__privateStripeController/.test(f.name || "") || /\/controller[-.]/.test(f.src || "");
+  function removeStripeFrames(){
     if($("payModal").style.display !== "none") return;
+    let n = 0;
     document.querySelectorAll("iframe").forEach(f => {
-      if(f.closest("#payModal")) return;
-      if(!/stripe\.(com|network)/.test(f.src || "") && !/^__privateStripe/.test(f.name || "")) return;
+      if(f.closest("#payModal") || !isStripeFrame(f) || isStripeController(f)) return;
       let top = f;
       while(top.parentElement && top.parentElement !== document.body) top = top.parentElement;
-      const r = top.getBoundingClientRect();
-      if(r.width > innerWidth * 0.8 && r.height > innerHeight * 0.8){
-        diag("Stripe の見えない枠を隠した " + (f.name || "").slice(0, 30));
-        top.dataset.nfCover = "1";
-        top.style.setProperty("pointer-events", "none", "important");
-        top.style.setProperty("visibility", "hidden", "important");
-      }
+      // Stripe が足した入れ物（文字も名前もなく、中は Stripe の枠だけ）なら入れ物ごと、アプリの部品の中なら枠だけを外す
+      const own = top === f || (!top.id && !top.classList.length && top.textContent.trim() === "" && [...top.querySelectorAll("iframe")].every(isStripeFrame));
+      (own ? top : f).remove();
+      n++;
     });
-  }
-  function restoreStripeCover(){
-    document.querySelectorAll("[data-nf-cover]").forEach(e => {
-      e.style.removeProperty("pointer-events"); e.style.removeProperty("visibility"); delete e.dataset.nfCover;
-    });
+    if(n){ stripeClient = null; diag("Stripe の部品を取り除いた " + n); }
   }
   $("payCancelBtn").onclick = closePayModal;
   $("changeCardBtn").onclick = ()=>{ if(!isFishing()) openPayModal("change"); };
