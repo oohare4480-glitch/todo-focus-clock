@@ -571,6 +571,22 @@
   @media (min-width:1100px){
     .wrap{max-width:660px;zoom:1.4}
   }
+  /* .wrap の外にあるもの（メモの画面・下から出る選び物・名前を聞く窓・右下のメモボタン・お知らせ）も、
+     iPad では同じ倍率で大きくする（大きくしないと、ここだけ iPhone の大きさの小さな文字になっていた）。
+     メモの画面そのもの（.memoEd）は、キーボードの上に合わせて px で置くので大きくせず、中身だけを大きくする。
+     vh は zoom の分さらに大きくなるので、倍率で割っておく */
+  @media (min-width:700px){
+    .memoBar,.memoInner{zoom:1.32;max-width:620px}
+    .sheet,.quickMemo,.toast{zoom:1.32}
+    .pick{zoom:1.32;width:100%;max-width:620px;margin:0 auto;max-height:calc(70vh / 1.32)}
+    .editPick{max-height:calc(90vh / 1.32)}
+  }
+  @media (min-width:1100px){
+    .memoBar,.memoInner{zoom:1.4;max-width:660px}
+    .sheet,.quickMemo,.toast{zoom:1.4}
+    .pick{zoom:1.4;max-width:660px;max-height:calc(70vh / 1.4)}
+    .editPick{max-height:calc(90vh / 1.4)}
+  }
   /* 横向き(landscape)は縦の高さが狭いので、上の拡大率のままだと
      ダイヤル(丸グラフ)自体が画面の高さより大きくなって、下側が切れて見えてしまう。
      dvh(実際の画面の高さ基準の単位)でダイヤルの大きさに上限をつけることで、
