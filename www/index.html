@@ -2734,17 +2734,65 @@
     mScroll.scrollTop = st;
   }
   function fitMemo(){ fitArea(mTitle); fitArea(mBody); }
-  // 最後に書き足しているときは、書いているところがキーボードに隠れないようにする
-  function keepCaret(){
-    const el = document.activeElement;
-    if(el !== mBody && el !== mTitle) return;
-    if(el.selectionEnd !== el.value.length) return;
-    const rb = el.getBoundingClientRect(), rs = mScroll.getBoundingClientRect();
-    if(rb.bottom > rs.bottom - 24) mScroll.scrollTop += rb.bottom - (rs.bottom - 24);
+  // 書いている行を、見えているところ（キーボードの上）の真ん中あたりに保つ（タイプライターのように）。
+  // 前は、最後の行がキーボードのすぐ上、いちばん下に来て書きにくかった。
+  // 行が真ん中より下に来たら、真ん中の少し上まで送る。上へ見えなくなったときも同じ。真ん中より上なら動かさない
+  const caretMirror = document.createElement("div");
+  caretMirror.setAttribute("aria-hidden", "true");
+  caretMirror.style.cssText = "position:absolute;left:-9999px;top:0;visibility:hidden;white-space:pre-wrap;overflow-wrap:break-word;word-wrap:break-word;box-sizing:border-box";
+  document.body.appendChild(caretMirror);
+  // 本文の中で、書いているところの行の上と下（本文の上から。ページの大きさでの点）
+  function caretLine(el){
+    const cs = getComputedStyle(el);
+    ["fontFamily", "fontSize", "fontWeight", "fontStyle", "lineHeight", "letterSpacing", "wordSpacing", "textIndent",
+     "paddingLeft", "paddingRight", "wordBreak", "lineBreak", "fontFeatureSettings", "tabSize"].forEach(k => { caretMirror.style[k] = cs[k]; });
+    caretMirror.style.width = el.offsetWidth + "px";
+    caretMirror.textContent = el.value.slice(0, el.selectionEnd);
+    const mark = document.createElement("span");
+    mark.textContent = "\u200b";
+    caretMirror.appendChild(mark);
+    const lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.75;
+    const top = Math.floor((mark.offsetTop + 1) / lh) * lh;
+    return { top, bottom: top + lh };
   }
+  function centerCaret(){
+    const el = document.activeElement;
+    if(!memoId || (el !== mBody && el !== mTitle) || el.selectionStart !== el.selectionEnd) return;
+    if(!memoTyping){ memoTyping = true; memoPad(); }   // 書くところに入った知らせが来なかったときも、下の空きを作る
+    const re = el.getBoundingClientRect(), rs = mScroll.getBoundingClientRect();
+    const z = el.offsetHeight ? re.height / el.offsetHeight : 1;   // iPad はメモの中身を大きくしている
+    let top = re.top, bottom = re.bottom;
+    if(el === mBody){ const c = caretLine(el); top = re.top + c.top * z; bottom = re.top + c.bottom * z; }
+    const h = rs.height, mid = (top + bottom) / 2 - rs.top;
+    if(mid > h * 0.5 || top < rs.top) mScroll.scrollTop += mid - h * 0.45;
+  }
+  // 書いているあいだは、最後の行も真ん中まで送れるように、下に見えているところの半分ほどの空きを作る
+  let memoTyping = false;
+  function memoPad(){
+    const inner = $("memoInner");
+    if(!memoTyping){ inner.style.paddingBottom = ""; return; }
+    const z = inner.offsetHeight ? inner.getBoundingClientRect().height / inner.offsetHeight : 1;
+    inner.style.paddingBottom = `calc(${Math.round(mScroll.clientHeight * 0.55 / z)}px + env(safe-area-inset-bottom))`;
+  }
+  memoEd.addEventListener("focusin", e => { if(e.target === mBody || e.target === mTitle){ memoTyping = true; memoPad(); } });
+  memoEd.addEventListener("focusout", () => setTimeout(() => {
+    const a = document.activeElement;
+    if(a !== mBody && a !== mTitle){ memoTyping = false; memoPad(); }
+  }, 0));
+  // 押して書くところを変えたときも、真ん中へ（指が離れてから。選んでいるあいだや、指で書くところを動かしているあいだは動かさない）
+  let memoFinger = false, caretTimer = 0;
+  memoEd.addEventListener("touchstart", () => { memoFinger = true; }, { passive: true });
+  const fingerUp = () => { memoFinger = false; clearTimeout(caretTimer); caretTimer = setTimeout(centerCaret, 250); };
+  memoEd.addEventListener("touchend", fingerUp, { passive: true });
+  memoEd.addEventListener("touchcancel", fingerUp, { passive: true });
+  document.addEventListener("selectionchange", () => {
+    if(!memoId || memoFinger) return;
+    clearTimeout(caretTimer);
+    caretTimer = setTimeout(centerCaret, 250);
+  });
   function memoChanged(){
     fitMemo();
-    keepCaret();
+    requestAnimationFrame(centerCaret);
     clearTimeout(memoTimer);
     memoTimer = setTimeout(saveMemo, 300);
   }
@@ -2821,7 +2869,7 @@
     memoEd.style.top = kb ? vv.offsetTop + "px" : "";
     memoEd.style.height = kb ? vv.height + "px" : "";
   }
-  if(vv){ vv.addEventListener("resize", () => { fitVV(); keepCaret(); }); vv.addEventListener("scroll", fitVV); }
+  if(vv){ vv.addEventListener("resize", () => { fitVV(); memoPad(); requestAnimationFrame(centerCaret); }); vv.addEventListener("scroll", fitVV); }
 
   // 指で右へ引くと、メモが指についてきて、離すと一覧に戻る（iPhone の「戻る」と同じ）。
   // 画面の左の端からでも、メモの上からでもよい。速くはらえば、少しでも戻る。
