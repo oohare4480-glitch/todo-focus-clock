@@ -2755,30 +2755,26 @@
     const top = Math.floor((mark.offsetTop + 1) / lh) * lh;
     return { top, bottom: top + lh };
   }
-  function centerCaret(){
+  // typing: 書いた直後。行が少しでも下がったら戻して、同じ高さに保つ（押したときは、真ん中より下に来たときだけ動かす）
+  function centerCaret(typing){
     const el = document.activeElement;
     if(!memoId || (el !== mBody && el !== mTitle) || el.selectionStart !== el.selectionEnd) return;
-    if(!memoTyping){ memoTyping = true; memoPad(); }   // 書くところに入った知らせが来なかったときも、下の空きを作る
     const re = el.getBoundingClientRect(), rs = mScroll.getBoundingClientRect();
     const z = el.offsetHeight ? re.height / el.offsetHeight : 1;   // iPad はメモの中身を大きくしている
     let top = re.top, bottom = re.bottom;
     if(el === mBody){ const c = caretLine(el); top = re.top + c.top * z; bottom = re.top + c.bottom * z; }
     const h = rs.height, mid = (top + bottom) / 2 - rs.top;
-    if(mid > h * 0.5 || top < rs.top) mScroll.scrollTop += mid - h * 0.45;
+    if(mid > h * (typing === true ? 0.46 : 0.5) || top < rs.top) mScroll.scrollTop += mid - h * 0.45;
   }
-  // 書いているあいだは、最後の行も真ん中まで送れるように、下に見えているところの半分ほどの空きを作る
-  let memoTyping = false;
+  // 最後の行も真ん中まで送れるように、下に見えているところの半分ほどの空きを作る。
+  // キーボードを出していないとき（読んでいるとき・iPad につないだキーボードで書くとき）も同じ
   function memoPad(){
+    if(!memoId) return;
     const inner = $("memoInner");
-    if(!memoTyping){ inner.style.paddingBottom = ""; return; }
     const z = inner.offsetHeight ? inner.getBoundingClientRect().height / inner.offsetHeight : 1;
     inner.style.paddingBottom = `calc(${Math.round(mScroll.clientHeight * 0.55 / z)}px + env(safe-area-inset-bottom))`;
   }
-  memoEd.addEventListener("focusin", e => { if(e.target === mBody || e.target === mTitle){ memoTyping = true; memoPad(); } });
-  memoEd.addEventListener("focusout", () => setTimeout(() => {
-    const a = document.activeElement;
-    if(a !== mBody && a !== mTitle){ memoTyping = false; memoPad(); }
-  }, 0));
+  window.addEventListener("resize", memoPad);
   // 押して書くところを変えたときも、真ん中へ（指が離れてから。選んでいるあいだや、指で書くところを動かしているあいだは動かさない）
   let memoFinger = false, caretTimer = 0;
   memoEd.addEventListener("touchstart", () => { memoFinger = true; }, { passive: true });
@@ -2792,7 +2788,7 @@
   });
   function memoChanged(){
     fitMemo();
-    requestAnimationFrame(centerCaret);
+    requestAnimationFrame(() => centerCaret(true));
     clearTimeout(memoTimer);
     memoTimer = setTimeout(saveMemo, 300);
   }
@@ -2815,6 +2811,7 @@
     memoEd.style.display = "flex";
     document.body.classList.add("memoOpen");
     fitVV();
+    memoPad();
     fitMemo();
     mScroll.scrollTop = 0;
     if(reduceMotion()) placeEd(0, 0);
